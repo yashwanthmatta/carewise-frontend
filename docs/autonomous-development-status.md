@@ -385,3 +385,25 @@ Earlier list, kept for reference:
 - **PRs:** frontend #181 and backend #65, which should still be merged first.
 
 **Next task:** B7 still waits for the owner. Engineering next: the patient packet page (`packet.html`, what a clinic's patient opens) shows values from one lab only. Check whether it repeats any comparison text from the clinic side.
+
+## Run on 29 Nov (daily, 04:23 UTC)
+
+**Open PRs:** backend #65 and frontend #181 are green and still waiting for the owner, with no review comments. Every main is unchanged and green. The live backend smoke has been red for five days, only because the AI key is rejected (`provider_auth_rejected`, B1).
+
+**Done: the cross-unit audit is complete. No code change was needed today.** Every place that compares one lab with another was checked:
+- The patient packet page (`packet.html` / `packet-view.js`) shows one lab's numbers only and makes no comparison.
+- The mobile app lists saved lab values, each with its own unit and date, and computes no direction or change.
+- The backend computes no direction (improving or worsening) anywhere. Its only comparison is the clinic visit summary, fixed on 28 Nov.
+- Fixed in #181 and #65 (25–28 Nov): the on-screen "What changed", History trends (different ranges), the doctor summary, the PDF, the shared link and the clinic view.
+
+**Next task:** every engineering item in the roadmap backlog is done or waits on the owner:
+- B1, the AI key;
+- B2, the sign-in key;
+- B3, database lockdown, backfill and backups;
+- B4, a clinician reviewer;
+- B7, the navigation decision;
+- B8, research materials;
+- B11, the free plan;
+- B12, device testing.
+
+Until one of these moves, daily runs keep the PRs green and look for patient-safety defects in the core flow (upload → verify → understand → compare → doctor visit) using synthetic reports.
