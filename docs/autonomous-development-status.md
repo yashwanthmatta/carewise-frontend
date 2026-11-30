@@ -407,3 +407,22 @@ Earlier list, kept for reference:
 - B12, device testing.
 
 Until one of these moves, daily runs keep the PRs green and look for patient-safety defects in the core flow (upload → verify → understand → compare → doctor visit) using synthetic reports.
+
+## Run on 30 Nov (daily, 04:23 UTC)
+
+**Open PRs:** backend #65 and frontend #181 are green and still waiting for the owner. Every main is unchanged and green. The live backend smoke is still red only because of the AI key (B1), six days running.
+
+**Probe of the core flow with 12 hard synthetic reports.** Every value, unit, range and flag was read correctly, including:
+- `>60` and `<0.01` values;
+- decimal commas;
+- `HH` flags;
+- two tests on one line;
+- a "(previous 2.4)" note.
+
+The urgent cases (glucose 45, platelets 12, potassium 6.8) all showed "Some results need prompt attention".
+
+**Found (wording, so it needs owner approval; not changed):** the summary headline says "Several results need attention" whenever more than half the results are outside the range. So one result out of one, or one out of two, reads "Several results need attention". The body under it gives the correct count ("1 of your 1 lab results…"), and urgency is not affected.
+- No case in the clinician pack hits this: all 15 "Several" cases have 3 or more results outside.
+- **Proposed fix (owner approval needed, because it is patient-facing wording):** use "One result needs attention" (Spanish: "Un resultado necesita atención") when exactly one result is outside, and leave every other headline as it is. This would change pack cases where one result of several is outside (today "A few results need attention"), so the pack would be regenerated for the clinician to review.
+
+**Next task:** if the owner approves the wording, make the change, regenerate the pack and add an eval. Otherwise keep probing the core flow with synthetic reports.
