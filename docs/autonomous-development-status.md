@@ -426,3 +426,20 @@ The urgent cases (glucose 45, platelets 12, potassium 6.8) all showed "Some resu
 - **Proposed fix (owner approval needed, because it is patient-facing wording):** use "One result needs attention" (Spanish: "Un resultado necesita atención") when exactly one result is outside, and leave every other headline as it is. This would change pack cases where one result of several is outside (today "A few results need attention"), so the pack would be regenerated for the clinician to review.
 
 **Next task:** if the owner approves the wording, make the change, regenerate the pack and add an eval. Otherwise keep probing the core flow with synthetic reports.
+
+## Run on 1 Dec (daily, 04:23 UTC)
+
+**Open PRs:** backend #65 and frontend #181 were green and clean, with no review comments. Every main is unchanged. The live backend smoke has been red for seven days, only because of the AI key (B1).
+
+**Patient-safety fix: a line that was not read is no longer hidden behind "in range".**
+- **Found (second probe, 12 hard synthetic reports):** FollowThrough Health only reads tests it knows. A line for any other test was dropped silently. "Hepatitis C Antibody Reactive (Nonreactive)" next to a normal potassium gave "Your lab results are within the lab's ranges … Nothing urgent stands out". An HIV or COVID line alone gave only "No results found".
+- **Fix (a reading notice; no rule, threshold, urgency or existing wording changed):** when a line prints "Reactive", "Positive", "Detected" or "Abnormal" on a test it does not know, the page shows the line word for word above the summary. It says the line was not read, is not in the summary, and should be checked on the original report with a doctor. Spanish included.
+  - Negatives are not listed: "Nonreactive", "Non-reactive", "Not detected", "No abnormal".
+  - Tests it reads are not listed (CRP, urine dipstick).
+  - Text is escaped.
+- **Bug caught before pushing:** the first version tested the shared global name patterns, which moved their position and changed one pack case (H-37). The pack guard and both 5,000-report stress runs caught it. The detector now uses its own copies, and the pack is unchanged.
+- **Tests:** new `unread-lines.mjs` (in CI, 19 checks, including no notice on any of the 160 pack reports). All 44 CI checks pass locally. Evidence: `docs/evidence/2026-12-01-unread-line-before.png` and `-after.png`.
+
+**Owner decision (proposed, not done):** the summary headline still says "Your lab results are within the lab's ranges" above such a report, with the notice shown first. Proposal: when a notice is shown, do not use the all-clear headline. This changes summary logic, so it needs owner and clinician approval. The same applies to the doctor summary, PDF and shared link, which do not yet list unread lines.
+
+**Next task:** if approved, the headline change, plus unread lines in the doctor summary, PDF and shared link. Otherwise more synthetic probes (qualitative results, multi-page formats).

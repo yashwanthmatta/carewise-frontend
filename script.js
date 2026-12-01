@@ -6581,6 +6581,23 @@ function readBpAtHome(lower) {
   return /(?:home|self[- ]?measured|at home)[^\n]{0,40}(?:blood pressure|\bbp\b)|(?:blood pressure|\bbp\b)[^\n]{0,40}(?:at home|home reading|self[- ]?measured)/.test(lower);
 }
 
+// Lines FollowThrough Health does not read but that print a positive-looking word ("Reactive",
+// "Positive", "Detected", "Abnormal") on a test it does not know, such as an HIV or hepatitis C
+// antibody (1 Dec 2026). Found: "Hepatitis C Antibody Reactive (Nonreactive)" next to a normal
+// potassium was dropped, and the page said every result was in range. These lines are shown word
+// for word so the person checks them on the report; nothing is interpreted, scored or counted.
+const UNREAD_FLAG_WORD = /(?<![a-z])(?<!non[\s-])(?<!not\s)(?<!no\s)(reactive|positive|detected|abnormal)(?![a-z])/i;
+let knownNamePatterns = null;
+const KNOWN_NAME_PATTERNS = () => (knownNamePatterns ||= COMPILED_GLOBAL.map((pattern) => new RegExp(pattern.source, "i")));
+function unreadFlaggedLines(text) {
+  return String(text || "").split("\n").map((line) => line.trim()).filter((line) => {
+    if (!line || line.length > 160 || !UNREAD_FLAG_WORD.test(line)) return false;
+    // A test FollowThrough Health knows is read (or checked) by the usual rules, never listed here.
+    // Own non-global copies: testing the shared global patterns would move their lastIndex.
+    return !KNOWN_NAME_PATTERNS().some((pattern) => pattern.test(line));
+  }).slice(0, 5);
+}
+
 function analyzeReportTextLocally(rawText) {
   // Decimal commas ("1,4"), thousands commas and common misspellings are fixed first.
   const text = normalizeReportText(rawText);
@@ -6836,6 +6853,7 @@ function analyzeReportTextLocally(rawText) {
     scan,
     scanOnly,
     noData,
+    unreadFlagged: unreadFlaggedLines(rawText),
   };
 }
 
@@ -7109,6 +7127,25 @@ function renderSummaryStats(view) {
             return `<li class="${out ? "summary-area-out" : ""}"><span>${escapeHtml(area.name)}</span><small>${out ? (es ? `${out} de ${area.items.length} fuera` : `${out} of ${area.items.length} outside`) : (es ? `${area.items.length} en rango` : `${area.items.length} within range`)}</small></li>`;
           }).join("")}</ul>` : ""}
         </div>`;
+}
+
+// Shown above the summary, so a line FollowThrough Health did not read is never hidden behind "in range".
+function renderUnreadFlagged(analysis) {
+  const lines = analysis?.unreadFlagged || [];
+  if (!lines.length) return "";
+  const es = reportLanguage === "es";
+  const title = es
+    ? (lines.length === 1 ? "Una línea de su informe no se leyó" : `${lines.length} líneas de su informe no se leyeron`)
+    : (lines.length === 1 ? "One line on your report was not read" : `${lines.length} lines on your report were not read`);
+  const body = es
+    ? "FollowThrough Health no explica esta prueba, así que no está incluida en el resumen. Búsquela en su informe original y pregunte a su médico qué significa."
+    : "FollowThrough Health does not explain this test, so it is not included in the summary. Find it on your original report and ask your doctor what it means.";
+  return `
+      <section class="report-unread" role="note" aria-labelledby="report-unread-title">
+        <h3 id="report-unread-title">${escapeHtml(title)}</h3>
+        <ul>${lines.map((line) => `<li><code>${escapeHtml(line)}</code></li>`).join("")}</ul>
+        <p>${escapeHtml(body)}</p>
+      </section>`;
 }
 
 // Summary first: what matters, in plain words, before any numbers.
@@ -8350,6 +8387,7 @@ function renderLocalReportAnalysis(analysis) {
         </div>
         ${analysis.scanOnly || analysis.noData ? `<div class="result-score"><strong>${escapeHtml(analysis.noData ? "—" : SCAN_TEXT[reportLanguage === "es" ? "es" : "en"].scoreLabel)}</strong><small>${escapeHtml(riskLabelText)}</small></div>` : ""}
       </div>
+      ${renderUnreadFlagged(analysis)}
       ${(() => {
         // One clear line on when to contact the doctor: inside the summary when there is one.
         const nextStep = analysis.noData ? "" : reportView.emergency ? reportView.text.emergencyNext : analysis.riskLevel === "urgent" ? ui.nextUrgent : analysis.riskLevel === "needs_review" ? ui.nextReview : analysis.riskLevel === "attention" ? ui.nextAttention : ui.nextRoutine;

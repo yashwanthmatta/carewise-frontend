@@ -920,3 +920,12 @@ body[data-active-workspace]:not([data-active-workspace="home-title"]) .topbar.si
 #report-results .result-card-verify-note { flex-basis: 100%; margin: 2px 0 0; min-height: 0; }
 #report-results .result-card-verify-note:empty { display: none; }
 @media print { #report-results .result-card-verify { display: none !important; } }
+
+/* A line on the report that FollowThrough Health did not read but that says "Reactive",
+   "Positive" or "Detected" (1 Dec 2026). Shown above the summary, never hidden. */
+.report-unread { margin: 0 0 16px; padding: 14px 16px; border: 1px solid #f1dcbc; border-left: 4px solid var(--ft-attention, #b45309); border-radius: 12px; background: var(--ft-attention-soft, #fffbeb); }
+.report-unread h3 { margin: 0 0 6px; font-size: 1.05rem; }
+.report-unread ul { margin: 0 0 8px; padding: 0; list-style: none; }
+.report-unread code { display: block; margin: 4px 0; padding: 6px 8px; border-radius: 8px; background: rgba(255, 255, 255, 0.7); font-size: 0.92rem; white-space: pre-wrap; word-break: break-word; color: inherit; }
+.report-unread p { margin: 0; }
+@media print { .report-unread { break-inside: avoid; } }
