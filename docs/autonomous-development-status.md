@@ -443,3 +443,24 @@ The urgent cases (glucose 45, platelets 12, potassium 6.8) all showed "Some resu
 **Owner decision (proposed, not done):** the summary headline still says "Your lab results are within the lab's ranges" above such a report, with the notice shown first. Proposal: when a notice is shown, do not use the all-clear headline. This changes summary logic, so it needs owner and clinician approval. The same applies to the doctor summary, PDF and shared link, which do not yet list unread lines.
 
 **Next task:** if approved, the headline change, plus unread lines in the doctor summary, PDF and shared link. Otherwise more synthetic probes (qualitative results, multi-page formats).
+
+## Run on 2 Dec (daily, 04:23 UTC)
+
+**Open PRs:** backend #65 and frontend #181 are clean and green, with no review comments. Every main is unchanged. GitHub skipped several scheduled jobs on 1 Dec (the live backend smoke and the live browser check), so the last smoke result is still 30 Nov: red, only because of the AI key (B1).
+
+**Probe of 10 common printout layouts (synthetic).** All were read correctly:
+- tab-separated columns with a flag column;
+- a page break with a repeated header and a patient line;
+- "(Ref: …) Flag: H";
+- dotted leaders;
+- bracketed ranges;
+- duplicate lines;
+- µmol/L creatinine;
+- a full cholesterol panel;
+- the ALT (SGPT) name.
+
+Six of these were added to `report-edge-formats.mjs` (now 11 cases, already in CI) so they stay read correctly. This is a test-only change.
+
+**Evidence for the pending owner decision on the headline count:** one slightly high result on its own (glucose 102, ALT 45) gets "Several results need attention". This is common, not an edge case.
+
+**Next task:** waiting on the owner for the two summary-headline decisions (single-result count; no all-clear when a line was not read). Meanwhile, keep probing with synthetic reports: scanned-PDF text quirks and Spanish-language printouts.

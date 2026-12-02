@@ -18,6 +18,19 @@ const CASES = [
     [[/^Platelets/, "1250 x10^3/uL", "150-400", "above"], [/^White blood cells/, "12.3 x10^3/uL", "4.0-11.0", "above"]]],
   ["a previous-result column is not the result", "Sample Lab\nTest Result Previous Range\nCreatinine 1.4 1.1 0.6-1.3 mg/dL",
     [[/^Creatinine/, "1.4 mg/dL", "0.6-1.3", "above"]]],
+  // Added 2 Dec 2026 from a probe of common printout layouts; all read correctly on the first try.
+  ["tab-separated columns with a flag column", "TEST\tRESULT\tFLAG\tUNITS\tREFERENCE\nSodium\t131\tL\tmmol/L\t136-145\nPotassium\t5.6\tH\tmmol/L\t3.5-5.1",
+    [[/^Sodium/, "131 mmol/L", "136-145", "below"], [/^Potassium/, "5.6 mmol/L", "3.5-5.1", "above"]]],
+  ["a page break with a repeated header and a patient line", "Test Name Result Units Reference Range\nHemoglobin 10.9 g/dL 13.0 - 17.0 Low\nPage 1 of 2\nPatient: Jane Example DOB 01/02/1960\nTest Name Result Units Reference Range\nPlatelets 455 x10^3/uL 150 - 400 High",
+    [[/^Hemoglobin/, "10.9 g/dL", "13.0 - 17.0", "below"], [/^Platelets/, "455 x10^3/uL", "150 - 400", "above"]]],
+  ["range and flag written as labels", "Sample Lab\nGlucose: 102 mg/dL (Ref: 70-99) Flag: H",
+    [[/^Glucose/, "102 mg/dL", "70-99", "above"]]],
+  ["dotted leaders", "Sample Lab\nHemoglobin A1c..........7.1 %.........(4.0-5.6)",
+    [[/^A1C/, "7.1 %", "4.0-5.6", "above"]]],
+  ["a range in square brackets", "Sample Lab\nTSH 3.2 uIU/mL [0.4 - 4.0]",
+    [[/^TSH/, "3.2 uIU/mL", "0.4 - 4.0", "within"]]],
+  ["SI units for creatinine", "Sample Lab\nCreatinine 88 umol/L 62-106\neGFR 85 mL/min/1.73m2 >59",
+    [[/^Creatinine/, "88 umol/L", "62-106", "within"], [/^eGFR/, "85 mL/min/1.73m2", ">59", "within"]]],
 ];
 
 let failed = 0;
