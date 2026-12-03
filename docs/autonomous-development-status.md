@@ -464,3 +464,24 @@ Six of these were added to `report-edge-formats.mjs` (now 11 cases, already in C
 **Evidence for the pending owner decision on the headline count:** one slightly high result on its own (glucose 102, ALT 45) gets "Several results need attention". This is common, not an edge case.
 
 **Next task:** waiting on the owner for the two summary-headline decisions (single-result count; no all-clear when a line was not read). Meanwhile, keep probing with synthetic reports: scanned-PDF text quirks and Spanish-language printouts.
+
+## Run on 3 Dec (daily, 04:23 UTC)
+
+**Open PRs:** backend #65 and frontend #181 are clean and green, with no comments. Mains are unchanged. The live smoke is red only because of the AI key (B1).
+
+**Patient-safety fix (extends 1 Dec): result lines on tests FollowThrough Health does not know are listed.**
+- **Found (probe of Spanish and scanned-PDF text):**
+  - Spanish printouts are not read at all ("Glucosa", "Hemoglobina", "Potasio", "Plaquetas").
+  - "Potasio 6,9 mmol/L 3,5-5,1 CRITICO" next to a normal TSH gave "Your lab results are within the lab's ranges … Nothing urgent stands out".
+- **Fix:** the 1 Dec notice now also lists lines shaped like a lab result on a test it does not know: a name, a number, then a printed range or a high, low or critical word (English or Spanish). The line is quoted word for word above the summary. Dates, page numbers, IDs and phone numbers are not listed. No rule, threshold, urgency or existing wording changed; the pack is unchanged.
+- **Tests:**
+  - `unread-lines.mjs` has 13 new checks (32 in total).
+  - No notice on any of the 160 pack reports, nor on the 10,000 stress-run reports (seeds 101 and 202 --hard). A control with a planted line hit 300 of 300.
+  - All 44 CI checks pass locally.
+  - Evidence: `docs/evidence/2026-12-03-spanish-critical-after.png`.
+
+**More urgent now (owner):** under the notice, the summary still says "Nothing urgent stands out", directly below a line the lab marked CRITICO. Proposal: when any line was not read, drop the all-clear headline and the "Nothing urgent stands out" sentence. This needs owner and clinician approval, because it changes summary logic.
+
+**Also found (not changed yet):** in OCR-style text, "Hemoglobin 1 3.5 g/dL" (a stray space inside the number) is read as 1 g/dL and called urgent. That is a false alarm, not false reassurance. Next: route a number followed by a lone digit group to the existing "check this number" step rather than reading it.
+
+**Next task:** the split-number misread above. Then Spanish test names, if the owner wants Spanish printouts read rather than only flagged.

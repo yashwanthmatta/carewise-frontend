@@ -2,7 +2,8 @@
 // (1 Dec 2026). Found: "Hepatitis C Antibody Reactive (Nonreactive)" next to a normal potassium was
 // dropped and the page said every result was within the lab's ranges. Lines on tests it does not
 // know that print "Reactive", "Positive", "Detected" or "Abnormal" are now shown word for word above
-// the summary. Nothing is interpreted, scored or counted. Synthetic reports only.
+// the summary, and so (3 Dec) are result-shaped lines on unknown tests, such as a Spanish printout.
+// Nothing is interpreted, scored or counted. Synthetic reports only.
 // Usage: serve the site on :4173, then node scripts/eval/unread-lines.mjs
 import fs from "node:fs";
 const { chromium } = await import("playwright").catch(() => import("/opt/node22/lib/node_modules/playwright/index.mjs"));
@@ -26,6 +27,14 @@ for (const line of ["Hepatitis C Antibody Nonreactive (Nonreactive)", "HIV 1/2 A
 }
 for (const line of ["C-Reactive Protein 12 mg/L <3.0", "Urine protein Positive (2+) Negative", "Urine blood Trace Negative"]) {
   check((await flagged(line)).length === 0, `a test FollowThrough Health reads is not listed: "${line}"`);
+}
+
+// 3 Dec 2026: a result-shaped line on a test it does not know (a Spanish printout) is listed too.
+for (const line of ["Potasio 6,9 mmol/L 3,5-5,1 CRITICO", "Glucosa 126 mg/dL 70-100 Alto", "Plaquetas 95 x10^3/uL 150-450", "Custom marker 4.2 U/L <3.0"]) {
+  check((await flagged(line)).length === 1, `a result line on an unknown test is listed: "${line}"`);
+}
+for (const line of ["Page 1 of 2", "Collected 2026-10-01 08:30", "Patient: Jane Example DOB 01/02/1960", "Patient ID 123456", "Fasting: 12 hours", "Ref range updated 01/02/2026", "Phone 555-0100", "Report date: 2026-11-30"]) {
+  check((await flagged(line)).length === 0, `a header or footer is not listed: "${line}"`);
 }
 
 // No false alarms on the clinician pack's synthetic reports, which are all read by the usual rules.
@@ -69,6 +78,10 @@ check(state.above, "the notice is above the summary");
 await explain("Sample Lab\nHIV 1/2 Antibody Reactive Nonreactive");
 state = await page.locator("#report-results .report-unread").innerText().catch(() => "");
 check(/HIV 1\/2 Antibody Reactive Nonreactive/.test(state), "the notice shows when nothing else on the report was read");
+
+await explain("Sample Lab\nPotasio 6,9 mmol/L 3,5-5,1 CRITICO\nTSH 2.0 uIU/mL 0.4-4.0");
+state = await page.locator("#report-results .report-unread").innerText().catch(() => "");
+check(/Potasio 6,9 mmol\/L 3,5-5,1 CRITICO/.test(state), "a critical value printed in Spanish is shown, not hidden behind the in-range summary");
 
 await explain("Sample Lab\nPotassium 4.2 mmol/L 3.5-5.1");
 check(!(await page.locator("#report-results .report-unread").count()), "no notice on an ordinary report");

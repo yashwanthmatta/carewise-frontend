@@ -6589,9 +6589,14 @@ function readBpAtHome(lower) {
 const UNREAD_FLAG_WORD = /(?<![a-z])(?<!non[\s-])(?<!not\s)(?<!no\s)(reactive|positive|detected|abnormal)(?![a-z])/i;
 let knownNamePatterns = null;
 const KNOWN_NAME_PATTERNS = () => (knownNamePatterns ||= COMPILED_GLOBAL.map((pattern) => new RegExp(pattern.source, "i")));
+// 3 Dec 2026: the same for a line shaped like a lab result (a name, a number, then a printed range
+// or a high/low/critical word) on a test FollowThrough Health does not know, for example a Spanish
+// printout: "Potasio 6,9 mmol/L 3,5-5,1 CRITICO" next to a normal TSH read "within the lab's ranges".
+// Dates ("2026-10-01") and page numbers are not ranges, so headers and footers are not listed.
+const UNREAD_RESULT_LINE = /^[A-Za-zÀ-ÿ][^\d\n]{1,40}?[\s:]\s*[<>]?\d+(?:[.,]\d+)?\b(?=.*(?:(?<![\d.,/-])\d+(?:[.,]\d+)?\s*[-–]\s*\d+(?:[.,]\d+)?(?![\d.,/]|\s*[-–]\s*\d)|[<>]\s*\d|(?<![a-z])(?:high|low|alto|alta|bajo|baja|critical|cr[ií]tico|cr[ií]tica|anormal|abnormal|[HL]{1,2}\*?)(?![a-z])))/i;
 function unreadFlaggedLines(text) {
   return String(text || "").split("\n").map((line) => line.trim()).filter((line) => {
-    if (!line || line.length > 160 || !UNREAD_FLAG_WORD.test(line)) return false;
+    if (!line || line.length > 160 || !(UNREAD_FLAG_WORD.test(line) || UNREAD_RESULT_LINE.test(line))) return false;
     // A test FollowThrough Health knows is read (or checked) by the usual rules, never listed here.
     // Own non-global copies: testing the shared global patterns would move their lastIndex.
     return !KNOWN_NAME_PATTERNS().some((pattern) => pattern.test(line));
