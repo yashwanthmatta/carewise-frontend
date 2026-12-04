@@ -485,3 +485,18 @@ Six of these were added to `report-edge-formats.mjs` (now 11 cases, already in C
 **Also found (not changed yet):** in OCR-style text, "Hemoglobin 1 3.5 g/dL" (a stray space inside the number) is read as 1 g/dL and called urgent. That is a false alarm, not false reassurance. Next: route a number followed by a lone digit group to the existing "check this number" step rather than reading it.
 
 **Next task:** the split-number misread above. Then Spanish test names, if the owner wants Spanish printouts read rather than only flagged.
+
+## Run on 4 Dec (daily, 04:23 UTC)
+
+**Open PRs:** backend #65 and frontend #181 are clean and green, with no comments. Mains are unchanged.
+- GitHub is still skipping scheduled jobs.
+- The last live smoke (3 Dec, 08:21) failed with a connection timeout, likely a free-plan cold start. The production monitor at 11:28 showed the API healthy.
+
+**Fix (from the 3 Dec probe): a number split by a stray space is asked about, not read wrongly.**
+- **Before:** photo or PDF text "Hemoglobin 1 3.5 g/dL 12.0-15.5" (13.5 with a stray space) was read as 1 g/dL and called urgent.
+- **Now:** when the value alone is far outside the printed range, but the value joined to the next digits is near it, the existing "Check this number" step asks: 1 or 13.5. The person's choice is used, and nothing is assumed. While unconfirmed, the existing rule still keeps a possibly critical value urgent.
+- Ordinary and truly abnormal values are not asked about: glucose 98, platelets 12, hemoglobin 6.2, WBC 2, potassium 7.
+- This applies only to text read from a photo or PDF, as the existing number check does. No rule, threshold or wording changed.
+- **Tests:** new `ocr-split-number.mjs` (10 checks, in CI), which fails on the old code. All 45 CI checks pass locally, including both 5,000-report stress runs and the pack check.
+
+**Next task:** the owner decisions are unchanged (two headlines, the AI key, the sign-in key, B7, an uptime monitor). Engineering next: Spanish test names, if the owner wants Spanish printouts read; otherwise more synthetic probes (PDF two-column text, units in brackets).

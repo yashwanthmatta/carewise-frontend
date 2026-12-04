@@ -4930,7 +4930,14 @@ function checkOcrColumn(line) {
   const [low, high] = dash ? [Number(dash[1]), Number(dash[2])] : /[<≤]/.test(comparator[1]) ? [0, Number(comparator[2])] : [Number(comparator[2]), Number(comparator[2]) * 10];
   const near = (value) => value >= low * 0.5 && value <= high * 2;
   const token = String(row.valueText);
-  if (near(row.value) || !/^\d+(?:\.\d)?$/.test(token)) return null;
+  if (near(row.value)) return null;
+  // A number split by a stray space ("Hemoglobin 1 3.5" for 13.5, 4 Dec 2026): when the value alone is
+  // far outside the printed range but the value joined to the next digits is near it, ask. Never assumed.
+  if (/^\d+$/.test(token)) {
+    const split = line.match(new RegExp(`(?<![\\d.,])${token}\\s(\\d{1,3}(?:\\.\\d+)?)(?![\\d.,])`));
+    if (split && near(Number(`${token}${split[1]}`))) return { key: row.key, name, read: token, value: token, other: `${token}${split[1]}` };
+  }
+  if (!/^\d+(?:\.\d)?$/.test(token)) return null;
   const rangeDecimals = /\./.test(row.rangeText);
   let other = null;
   if (!token.includes(".")) {

@@ -105,6 +105,8 @@ jobs:
         run: node scripts/eval/clinic-visit-units.mjs
       - name: A line that was not read is never hidden behind "in range"
         run: node scripts/eval/unread-lines.mjs
+      - name: A number split by a stray space is asked about, not assumed
+        run: node scripts/eval/ocr-split-number.mjs
 
       - name: Report questions are about the report's own results
         run: node scripts/eval/report-questions.mjs
