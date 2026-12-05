@@ -500,3 +500,15 @@ Six of these were added to `report-edge-formats.mjs` (now 11 cases, already in C
 - **Tests:** new `ocr-split-number.mjs` (10 checks, in CI), which fails on the old code. All 45 CI checks pass locally, including both 5,000-report stress runs and the pack check.
 
 **Next task:** the owner decisions are unchanged (two headlines, the AI key, the sign-in key, B7, an uptime monitor). Engineering next: Spanish test names, if the owner wants Spanish printouts read; otherwise more synthetic probes (PDF two-column text, units in brackets).
+
+## Run on 5 Dec (daily, 04:23 UTC)
+
+**Open PRs:** backend #65 and frontend #181 are clean and green, with no comments. Mains are unchanged. The live smoke on 4 Dec was red only because of the AI key (B1).
+
+**Fix: an ordinal in a test's name is no longer read as the result.**
+- **Found (probe of 10 printout layouts):** "TSH, 3rd gen 0.03 mIU/L 0.40-4.50 L" was read as TSH 3. It was labelled Low only because of the lab's own L flag, but the value shown was wrong and looked normal. TSH 0.03 is very low.
+- **Fix:** ordinals such as "3rd", "2nd" and "4th" after a test name are blanked before the value is read, and every other position on the line is kept. TSH now reads 0.03, "Far below the lab's range". No rule, threshold or wording changed.
+- **Also checked and correct:** units in brackets, a flag before a bracketed range, two tests side by side, LDL in mmol/L, an A1C with three printed ranges, and eGFR "(>=60)".
+- **Tests:** `report-edge-formats.mjs` has 4 more cases (15 in total, already in CI). The ordinal case fails on the old code. All 45 CI checks pass locally, including the pack check and both stress runs.
+
+**Next task:** owner decisions are unchanged. Engineering: keep probing (lines with two numbers before the range, "Result: N/A", "see note"), or Spanish test names if the owner wants Spanish printouts read.

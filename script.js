@@ -480,7 +480,9 @@ function readLabPanel(text) {
             return;
         const repeat = !fresh;
         const { test, index, length } = found;
-        const rest = line.slice(index + length);
+        // An ordinal in the test's name ("TSH, 3rd gen 0.03") is never the result (5 Dec 2026: TSH 0.03 was
+        // read as 3). It is blanked to spaces, so every other position on the line stays the same.
+        const rest = line.slice(index + length).replace(/(?<![\d.,])\d{1,2}(?:st|nd|rd|th)\b/gi, (match) => " ".repeat(match.length));
         if (/ratio/i.test(line.slice(index, index + length + 12)))
             return;
         if (test.key.startsWith("urine")) {

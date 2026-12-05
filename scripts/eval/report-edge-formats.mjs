@@ -31,6 +31,15 @@ const CASES = [
     [[/^TSH/, "3.2 uIU/mL", "0.4 - 4.0", "within"]]],
   ["SI units for creatinine", "Sample Lab\nCreatinine 88 umol/L 62-106\neGFR 85 mL/min/1.73m2 >59",
     [[/^Creatinine/, "88 umol/L", "62-106", "within"], [/^eGFR/, "85 mL/min/1.73m2", ">59", "within"]]],
+  // 5 Dec 2026: an ordinal in the test name was read as the result (TSH 0.03 shown as 3).
+  ["an ordinal in the test name", "Sample Lab\nTSH, 3rd gen 0.03 mIU/L 0.40-4.50 L",
+    [[/^TSH/, "0.03 mIU/L", "0.40-4.50", "below"]]],
+  ["units and range in brackets", "Sample Lab\nHemoglobin 13.1 (g/dL) [12.0-15.5]",
+    [[/^Hemoglobin/, "13.1 g/dL", "12.0-15.5", "within"]]],
+  ["the flag before a bracketed range", "Sample Lab\nPotassium 6.2 H (3.5-5.1) mmol/L",
+    [[/^Potassium/, "6.2 mmol/L", "3.5-5.1", "above"]]],
+  ["two tests side by side", "Sample Lab\nSodium 141 mmol/L 136-145      Potassium 6.2 mmol/L 3.5-5.1 H",
+    [[/^Sodium/, "141 mmol/L", "136-145", "within"], [/^Potassium/, "6.2 mmol/L", "3.5-5.1", "above"]]],
 ];
 
 let failed = 0;
