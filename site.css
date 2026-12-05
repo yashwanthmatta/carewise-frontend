@@ -910,3 +910,22 @@ body[data-active-workspace]:not([data-active-workspace="home-title"]) .topbar.si
   }
   .app-shell #report-results .lab-panel-row small { font-size: 0.78rem; line-height: 1.35; margin-top: 2px; }
 }
+
+/* "Does this match your report?" on each result card (24 Nov). */
+#report-results .result-card-verify { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 10px 0 4px; font-size: 0.86rem; color: var(--fh-ink-2, #444); }
+#report-results .result-card-verify > span { margin-right: 4px; }
+#report-results .result-card-verify-btn { font: 500 0.84rem var(--ft-font, inherit); min-height: 32px; min-width: 52px; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--fh-line, #d8d2c6); background: transparent; color: var(--fh-ink, #222); cursor: pointer; }
+#report-results .result-card-verify-btn[aria-pressed="true"] { background: var(--fh-ink, #222); color: var(--fh-paper, #fff); border-color: var(--fh-ink, #222); }
+#report-results .result-card-verify-btn:focus-visible { outline: 3px solid var(--fh-accent, #A14E2E); outline-offset: 2px; }
+#report-results .result-card-verify-note { flex-basis: 100%; margin: 2px 0 0; min-height: 0; }
+#report-results .result-card-verify-note:empty { display: none; }
+@media print { #report-results .result-card-verify { display: none !important; } }
+
+/* A line on the report that FollowThrough Health did not read but that says "Reactive",
+   "Positive" or "Detected" (1 Dec 2026). Shown above the summary, never hidden. */
+.report-unread { margin: 0 0 16px; padding: 14px 16px; border: 1px solid #f1dcbc; border-left: 4px solid var(--ft-attention, #b45309); border-radius: 12px; background: var(--ft-attention-soft, #fffbeb); }
+.report-unread h3 { margin: 0 0 6px; font-size: 1.05rem; }
+.report-unread ul { margin: 0 0 8px; padding: 0; list-style: none; }
+.report-unread code { display: block; margin: 4px 0; padding: 6px 8px; border-radius: 8px; background: rgba(255, 255, 255, 0.7); font-size: 0.92rem; white-space: pre-wrap; word-break: break-word; color: inherit; }
+.report-unread p { margin: 0; }
+@media print { .report-unread { break-inside: avoid; } }
