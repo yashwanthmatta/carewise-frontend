@@ -512,3 +512,17 @@ Six of these were added to `report-edge-formats.mjs` (now 11 cases, already in C
 - **Tests:** `report-edge-formats.mjs` has 4 more cases (15 in total, already in CI). The ordinal case fails on the old code. All 45 CI checks pass locally, including the pack check and both stress runs.
 
 **Next task:** owner decisions are unchanged. Engineering: keep probing (lines with two numbers before the range, "Result: N/A", "see note"), or Spanish test names if the owner wants Spanish printouts read.
+
+## Run on 6 Dec (daily, 04:23 UTC)
+
+**Open PRs:** backend #65 and frontend #181 are clean and green, with no comments. Mains are unchanged. The live smoke on 5 Dec was red only because of the AI key (B1).
+
+**Fix: a timing note after a test name is no longer read as the result.**
+- **Found (probe of 10 more formats):**
+  - "Glucose 1 hour post 210 mg/dL <140" was read as glucose **1**. The real high value, 210, was lost, and a false urgent warning was shown.
+  - "Sodium 2 hr 128" was read as sodium **2**.
+- **Fix:** like the 5 Dec ordinal fix, timing notes after a test name ("2 hr", "1 hour", "30 min") are blanked before the value is read. A lone "H" is a flag, never a time, so "BUN 32 H" still reads 32. No rule, threshold or wording changed.
+- **Also checked:** a previous value in brackets, "(repeat)", a trailing comment and "25-OH Total" all read correctly. "N/A", "see note", "PENDING" and "Hemolyzed, unable to report" read nothing, which is correct because there is no result to read.
+- **Tests:** `report-edge-formats.mjs` has 2 more cases (17 in total, in CI). The timing case fails on the old code. All 45 CI checks pass locally.
+
+**Next task:** owner decisions are unchanged. Engineering: when a known test is printed with no result ("Potassium N/A", "PENDING"), consider listing it in the not-read notice, so a report with a pending potassium does not read as complete. This is a reading notice, not a rule; check the pack and stress runs for noise first.

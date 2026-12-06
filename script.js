@@ -481,8 +481,11 @@ function readLabPanel(text) {
         const repeat = !fresh;
         const { test, index, length } = found;
         // An ordinal in the test's name ("TSH, 3rd gen 0.03") is never the result (5 Dec 2026: TSH 0.03 was
-        // read as 3). It is blanked to spaces, so every other position on the line stays the same.
-        const rest = line.slice(index + length).replace(/(?<![\d.,])\d{1,2}(?:st|nd|rd|th)\b/gi, (match) => " ".repeat(match.length));
+        // read as 3), nor is a timing note ("Glucose 1 hour post 210", 6 Dec 2026: read as 1). Both are blanked
+        // to spaces, so every other position on the line stays the same. A lone "H" is a flag, never a time.
+        const rest = line.slice(index + length)
+            .replace(/(?<![\d.,])\d{1,2}(?:st|nd|rd|th)\b/gi, (match) => " ".repeat(match.length))
+            .replace(/(?<![\d.,])\d{1,3}\s*(?:hrs?|hours?|mins?|minutes?)(?![a-z])/gi, (match) => " ".repeat(match.length));
         if (/ratio/i.test(line.slice(index, index + length + 12)))
             return;
         if (test.key.startsWith("urine")) {

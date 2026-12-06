@@ -40,6 +40,11 @@ const CASES = [
     [[/^Potassium/, "6.2 mmol/L", "3.5-5.1", "above"]]],
   ["two tests side by side", "Sample Lab\nSodium 141 mmol/L 136-145      Potassium 6.2 mmol/L 3.5-5.1 H",
     [[/^Sodium/, "141 mmol/L", "136-145", "within"], [/^Potassium/, "6.2 mmol/L", "3.5-5.1", "above"]]],
+  // 6 Dec 2026: a timing note after the name was read as the result (glucose 210 shown as 1).
+  ["a timing note after the test name", "Sample Lab\nGlucose 1 hour post 210 mg/dL <140\nSodium 2 hr 128 mmol/L 135-145",
+    [[/^Glucose/, "210 mg/dL", "<140", "above"], [/^Sodium/, "128 mmol/L", "135-145", "below"]]],
+  ["a high flag is not a time", "Sample Lab\nBUN 32 H mg/dL 7-25",
+    [[/^BUN/, "32 mg/dL", "7-25", "above"]]],
 ];
 
 let failed = 0;
