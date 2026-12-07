@@ -37,6 +37,15 @@ for (const line of ["Page 1 of 2", "Collected 2026-10-01 08:30", "Patient: Jane 
   check((await flagged(line)).length === 0, `a header or footer is not listed: "${line}"`);
 }
 
+// 7 Dec 2026: a known test printed with no result is listed in its own notice.
+const noResult = (text) => page.evaluate((t) => noResultLines(t), text);
+for (const line of ["Potassium PENDING mmol/L 3.5-5.1", "Potassium N/A mmol/L 3.5-5.1", "Glucose Hemolyzed, unable to report 70-99", "Platelets see note 150-450", "TSH to follow"]) {
+  check((await noResult(line)).length === 1, `a test with no result is listed: "${line}"`);
+}
+for (const line of ["Hemoglobin 9.8 g/dL 12.0-15.5 Comment: specimen clotted", "Potassium 4.1 mmol/L 3.5-5.1 see note", "LDL 130 mg/dL <100 see comment", "Repeat pending", "Results pending review by Dr. Example"]) {
+  check((await noResult(line)).length === 0, `not listed: "${line}"`);
+}
+
 // No false alarms on the clinician pack's synthetic reports, which are all read by the usual rules.
 const csv = fs.readFileSync(new URL("../../docs/clinical-validation-2026-10-20.8/validation-cases.csv", import.meta.url), "utf8");
 const rows = [];
@@ -82,6 +91,10 @@ check(/HIV 1\/2 Antibody Reactive Nonreactive/.test(state), "the notice shows wh
 await explain("Sample Lab\nPotasio 6,9 mmol/L 3,5-5,1 CRITICO\nTSH 2.0 uIU/mL 0.4-4.0");
 state = await page.locator("#report-results .report-unread").innerText().catch(() => "");
 check(/Potasio 6,9 mmol\/L 3,5-5,1 CRITICO/.test(state), "a critical value printed in Spanish is shown, not hidden behind the in-range summary");
+
+await explain("Sample Lab\nPotassium PENDING mmol/L 3.5-5.1\nSodium 140 mmol/L 135-145");
+state = await page.evaluate(() => [...document.querySelectorAll("#report-results .report-unread")].map((n) => n.innerText.replace(/\s+/g, " ")).join(" | "));
+check(/One test on your report has no result/.test(state) && /Potassium PENDING/.test(state), `a pending potassium is listed above the summary (${state.slice(0, 140)})`);
 
 await explain("Sample Lab\nPotassium 4.2 mmol/L 3.5-5.1");
 check(!(await page.locator("#report-results .report-unread").count()), "no notice on an ordinary report");

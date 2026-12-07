@@ -6606,6 +6606,22 @@ const KNOWN_NAME_PATTERNS = () => (knownNamePatterns ||= COMPILED_GLOBAL.map((pa
 // printout: "Potasio 6,9 mmol/L 3,5-5,1 CRITICO" next to a normal TSH read "within the lab's ranges".
 // Dates ("2026-10-01") and page numbers are not ranges, so headers and footers are not listed.
 const UNREAD_RESULT_LINE = /^[A-Za-zÀ-ÿ][^\d\n]{1,40}?[\s:]\s*[<>]?\d+(?:[.,]\d+)?\b(?=.*(?:(?<![\d.,/-])\d+(?:[.,]\d+)?\s*[-–]\s*\d+(?:[.,]\d+)?(?![\d.,/]|\s*[-–]\s*\d)|[<>]\s*\d|(?<![a-z])(?:high|low|alto|alta|bajo|baja|critical|cr[ií]tico|cr[ií]tica|anormal|abnormal|[HL]{1,2}\*?)(?![a-z])))/i;
+// 7 Dec 2026: a test FollowThrough Health knows, printed with no result ("Potassium PENDING", "N/A",
+// "unable to report"), is listed too, so a report with a pending potassium never reads as complete.
+// Only when no number stands between the test's name and the no-result word.
+const NO_RESULT_WORD = /(?<![a-z])(?:pending|n\/a|not reported|unable to report|see (?:note|comment)|cancell?ed|hemoly[sz]ed|haemoly[sz]ed|insufficient|QNS|TNP|not performed|to follow)(?![a-z])/i;
+function noResultLines(text) {
+  return String(text || "").split("\n").map((line) => line.trim()).filter((line) => {
+    if (!line || line.length > 160) return false;
+    const word = line.match(NO_RESULT_WORD);
+    if (!word) return false;
+    const names = KNOWN_NAME_PATTERNS().map((pattern) => line.match(pattern)).filter((m) => m && m.index < word.index);
+    if (!names.length) return false;
+    const nameEnd = Math.max(...names.map((m) => m.index + m[0].length));
+    return !/\d/.test(line.slice(nameEnd, word.index));
+  }).slice(0, 5);
+}
+
 function unreadFlaggedLines(text) {
   return String(text || "").split("\n").map((line) => line.trim()).filter((line) => {
     if (!line || line.length > 160 || !(UNREAD_FLAG_WORD.test(line) || UNREAD_RESULT_LINE.test(line))) return false;
@@ -6871,6 +6887,7 @@ function analyzeReportTextLocally(rawText) {
     scanOnly,
     noData,
     unreadFlagged: unreadFlaggedLines(rawText),
+    noResult: noResultLines(rawText),
   };
 }
 
@@ -7148,6 +7165,28 @@ function renderSummaryStats(view) {
 
 // Shown above the summary, so a line FollowThrough Health did not read is never hidden behind "in range".
 function renderUnreadFlagged(analysis) {
+  return renderNoResult(analysis) + renderUnreadLines(analysis);
+}
+
+function renderNoResult(analysis) {
+  const lines = analysis?.noResult || [];
+  if (!lines.length) return "";
+  const es = reportLanguage === "es";
+  const title = es
+    ? (lines.length === 1 ? "Una prueba de su informe no tiene resultado" : `${lines.length} pruebas de su informe no tienen resultado`)
+    : (lines.length === 1 ? "One test on your report has no result" : `${lines.length} tests on your report have no result`);
+  const body = es
+    ? "El informe lista esta prueba sin un resultado (por ejemplo, pendiente o no informado), así que no está incluida en el resumen. Pregunte al laboratorio o a su médico cuándo estará el resultado."
+    : "The report lists this test without a result (for example pending or not reported), so it is not included in the summary. Ask the lab or your doctor when the result will be ready.";
+  return `
+      <section class="report-unread" role="note" aria-labelledby="report-noresult-title">
+        <h3 id="report-noresult-title">${escapeHtml(title)}</h3>
+        <ul>${lines.map((line) => `<li><code>${escapeHtml(line)}</code></li>`).join("")}</ul>
+        <p>${escapeHtml(body)}</p>
+      </section>`;
+}
+
+function renderUnreadLines(analysis) {
   const lines = analysis?.unreadFlagged || [];
   if (!lines.length) return "";
   const es = reportLanguage === "es";

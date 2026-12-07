@@ -526,3 +526,20 @@ Six of these were added to `report-edge-formats.mjs` (now 11 cases, already in C
 - **Tests:** `report-edge-formats.mjs` has 2 more cases (17 in total, in CI). The timing case fails on the old code. All 45 CI checks pass locally.
 
 **Next task:** owner decisions are unchanged. Engineering: when a known test is printed with no result ("Potassium N/A", "PENDING"), consider listing it in the not-read notice, so a report with a pending potassium does not read as complete. This is a reading notice, not a rule; check the pack and stress runs for noise first.
+
+## Run on 7 Dec (daily, 04:23 UTC)
+
+**Open PRs:** backend #65 and frontend #181 are clean and green, with no comments. Mains are unchanged. The live smoke on 6 Dec was red only because of the AI key (B1).
+
+**Fix: a test printed with no result is listed instead of silently dropped.**
+- **Before:** "Potassium PENDING mmol/L 3.5-5.1" next to a normal sodium read "Your lab results are within the lab's ranges", as if the report were complete.
+- **Now:** a known test printed with a no-result word gets its own notice above the summary, which quotes the line: "One test on your report has no result … Ask the lab or your doctor when the result will be ready." Spanish is included.
+  - No-result words: pending, N/A, not reported, unable to report, see note, cancelled, hemolyzed, insufficient, QNS, to follow.
+  - The line is listed only when no number stands between the test name and that word. So "Potassium 4.1 … see note" and "LDL 130 … see comment" are not listed.
+- **Not changed:** this is a reading notice. No rule, threshold, urgency or existing wording changed, and the pack is unchanged.
+- **Tests:**
+  - `unread-lines.mjs` has 11 new checks (43 in total).
+  - No notice appears on any of the 160 pack reports or the 10,000 stress reports.
+  - All 45 CI checks pass locally.
+
+**Next task:** owner decisions are unchanged. Engineering: keep probing with synthetic reports (reference ranges split across lines, results in a separate column from names).
