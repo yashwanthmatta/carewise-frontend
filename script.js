@@ -436,6 +436,15 @@ function joinWrappedNames(lines) {
             out.push(`${line.trim()} ${lines[i + 1].trim()}`);
             i += 1;
         }
+        // 8 Dec 2026: a short qualifier between the name and the value ("Glucose" / "Fasting" / "245 mg/dL
+        // 70-99 H") lost the result, and the report read "within the lab's ranges". Joined only when the
+        // first line names a test FollowThrough Health knows.
+        else if (!/\d/.test(line) && line.trim().length > 1 && line.trim().length <= 40
+            && !/\d/.test(lines[i + 1] || "") && (lines[i + 1] || "").trim().length > 1 && (lines[i + 1] || "").trim().length <= 25
+            && /^\s*[<>]?\d/.test(lines[i + 2] || "") && KNOWN_NAME_PATTERNS().some((pattern) => pattern.test(line))) {
+            out.push(`${line.trim()} ${lines[i + 1].trim()} ${lines[i + 2].trim()}`);
+            i += 2;
+        }
         else
             out.push(line);
     }

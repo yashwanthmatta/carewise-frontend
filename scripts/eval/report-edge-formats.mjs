@@ -45,6 +45,9 @@ const CASES = [
     [[/^Glucose/, "210 mg/dL", "<140", "above"], [/^Sodium/, "128 mmol/L", "135-145", "below"]]],
   ["a high flag is not a time", "Sample Lab\nBUN 32 H mg/dL 7-25",
     [[/^BUN/, "32 mg/dL", "7-25", "above"]]],
+  // 8 Dec 2026: a qualifier line between the name and the value lost the result.
+  ["a qualifier line between the name and the value", "Sample Lab\nGlucose\n  Fasting\n  245 mg/dL   70-99   H\nPatient Name\nJane Example\n01/02/1960\nSodium 140 mmol/L 135-145",
+    [[/^Glucose/, "245 mg/dL", "70-99", "above"], [/^Sodium/, "140 mmol/L", "135-145", "within"]]],
 ];
 
 let failed = 0;

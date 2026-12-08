@@ -543,3 +543,17 @@ Six of these were added to `report-edge-formats.mjs` (now 11 cases, already in C
   - All 45 CI checks pass locally.
 
 **Next task:** owner decisions are unchanged. Engineering: keep probing with synthetic reports (reference ranges split across lines, results in a separate column from names).
+
+## Run on 8 Dec (daily, 04:23 UTC)
+
+**Open PRs:** backend #65 and frontend #181 are clean and green, with no comments. Mains are unchanged. The live smoke on 7 Dec was red only because of the AI key (B1).
+
+**Fix: a qualifier line between a test name and its value no longer loses the result.**
+- **Found (probe of split layouts):** "Glucose" / "Fasting" / "245 mg/dL 70-99 H" on three lines was not read. With a normal sodium on the same report, the page said "Your lab results are within the lab's ranges … Nothing urgent stands out".
+- **Fix:** the existing join of a wrapped name with the value on the next line now also handles one short qualifier line in between. It applies only when the first line names a test FollowThrough Health knows, so "Patient Name" / "Jane Example" / "01/02/1960" is not joined. No rule or wording changed.
+- **Also probed:**
+  - A range printed on the line after the value is not picked up, so the common general guide is used and labelled as such. The values are still correct; this is a known limitation, not fixed today.
+  - Tables printed as separate columns (all names, then all results, then all ranges) read nothing and say "No results found". There is no false all-clear in that case.
+- **Tests:** `report-edge-formats.mjs` has 1 more case (18 in total). It fails on the old code. All 45 CI checks pass locally.
+
+**Next task:** owner decisions are unchanged. Engineering: pick up a range printed on the line after the value ("Reference: 3.5-5.1") so the lab's own range is used instead of the general guide.
