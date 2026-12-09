@@ -557,3 +557,20 @@ Six of these were added to `report-edge-formats.mjs` (now 11 cases, already in C
 - **Tests:** `report-edge-formats.mjs` has 1 more case (18 in total). It fails on the old code. All 45 CI checks pass locally.
 
 **Next task:** owner decisions are unchanged. Engineering: pick up a range printed on the line after the value ("Reference: 3.5-5.1") so the lab's own range is used instead of the general guide.
+
+## Run on 9 Dec (daily, 04:23 UTC)
+
+**Open PRs:** backend #65 and frontend #181 are clean and green, with no comments. Mains are unchanged. The live smoke on 8 Dec was red only because of the AI key (B1).
+
+**Fix: the lab's range printed on the line below the result is now used.**
+- **Before:** "Potassium 6.4 mmol/L" then "Reference: 3.5-5.1", "Hemoglobin 9.1 g/dL" then "12.0-" then "15.5", and "Creatinine 2.1 mg/dL 0.6-" then "1.2 H" all used a common general guide instead of the lab's range.
+- **Now:** the range line is joined to its result. This happens only when the result line names a known test, has a number and no range of its own, and the next lines hold nothing but a range. No rule or wording changed.
+
+**Regression caught and fixed (introduced on this branch on 8 Dec; never on main or live):**
+- The 8 Dec qualifier join treated the column heading "Result" as a qualifier, so a column layout ("Potassium" / "Result" / "140") read **potassium as 140** and showed a false urgent warning.
+- Column headings (Result, Value, Units, Range, Flag, Reference and others) are now never qualifiers, and that layout reads nothing again.
+- A new test case asserts that potassium is not read from it.
+
+**Tests:** `report-edge-formats.mjs` has 2 more cases (20 in total) and a "must not be read" check. Both new cases fail on the previous branch code. All 45 CI checks pass locally.
+
+**Next task:** owner decisions are unchanged. Engineering: keep probing synthetic layouts, especially any change that joins lines, against column-style tables.

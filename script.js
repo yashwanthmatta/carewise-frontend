@@ -441,9 +441,42 @@ function joinWrappedNames(lines) {
         // first line names a test FollowThrough Health knows.
         else if (!/\d/.test(line) && line.trim().length > 1 && line.trim().length <= 40
             && !/\d/.test(lines[i + 1] || "") && (lines[i + 1] || "").trim().length > 1 && (lines[i + 1] || "").trim().length <= 25
+            // A column heading is never a qualifier (9 Dec 2026: "Potassium" / "Result" / "140" read potassium as 140).
+            && !/^\s*(?:results?|values?|units?|range|ref(?:erence)?|flags?|tests?|names?|status|normal|interval|comments?|notes?)\b/i.test(lines[i + 1] || "")
             && /^\s*[<>]?\d/.test(lines[i + 2] || "") && KNOWN_NAME_PATTERNS().some((pattern) => pattern.test(line))) {
             out.push(`${line.trim()} ${lines[i + 1].trim()} ${lines[i + 2].trim()}`);
             i += 2;
+        }
+        else
+            out.push(line);
+    }
+    return joinRangeOnNextLine(out);
+}
+// 9 Dec 2026: the lab's range printed on the line below its result ("Potassium 6.4 mmol/L" then
+// "Reference: 3.5-5.1", or "12.0-" then "15.5") was missed and a general guide was used instead.
+// Joined only when the result line names a known test, has a number and no range of its own, and the
+// next line holds nothing but a range.
+const RANGE_ONLY_LINE = /^\s*(?:(?:ref(?:erence)?\.?(?:\s*(?:range|interval|values?))?|normal(?:\s*range)?|range)\s*:?\s*)?\(?\[?\s*(?:[<>]=?\s*\d+(?:\.\d+)?|\d+(?:\.\d+)?\s*(?:-|–|to)\s*\d+(?:\.\d+)?)\s*\]?\)?\s*$/i;
+const HAS_RANGE = /\d+(?:\.\d+)?\s*(?:-|–)\s*\d+(?:\.\d+)?|[<>]=?\s*\d/;
+function joinRangeOnNextLine(lines) {
+    const out = [];
+    for (let i = 0; i < lines.length; i += 1) {
+        const line = lines[i];
+        const next = lines[i + 1] || "";
+        const known = () => KNOWN_NAME_PATTERNS().some((pattern) => pattern.test(line));
+        // A range on its own two lines, broken after its dash: "Hemoglobin 9.1 g/dL" / "12.0-" / "15.5".
+        if (/\d/.test(line) && !HAS_RANGE.test(line) && /^\s*\d+(?:\.\d+)?\s*[-–]\s*$/.test(next) && /^\s*\d+(?:\.\d+)?\s*$/.test(lines[i + 2] || "") && known()) {
+            out.push(`${line.replace(/\s+$/, "")} ${next.trim()}${lines[i + 2].trim()}`);
+            i += 2;
+        }
+        // A range broken after its dash: "Hemoglobin 9.1 g/dL 12.0-" then "15.5".
+        else if (/\d\s*[-–]\s*$/.test(line) && /^\s*\d+(?:\.\d+)?\b/.test(next) && known()) {
+            out.push(`${line.replace(/\s+$/, "")}${next.trim()}`);
+            i += 1;
+        }
+        else if (/\d/.test(line) && !HAS_RANGE.test(line) && RANGE_ONLY_LINE.test(next) && known()) {
+            out.push(`${line.replace(/\s+$/, "")} ${next.trim().replace(/^(?:ref(?:erence)?\.?(?:\s*(?:range|interval|values?))?|normal(?:\s*range)?|range)\s*:?\s*/i, "")}`);
+            i += 1;
         }
         else
             out.push(line);

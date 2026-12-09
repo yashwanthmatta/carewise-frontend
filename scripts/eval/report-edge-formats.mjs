@@ -48,6 +48,12 @@ const CASES = [
   // 8 Dec 2026: a qualifier line between the name and the value lost the result.
   ["a qualifier line between the name and the value", "Sample Lab\nGlucose\n  Fasting\n  245 mg/dL   70-99   H\nPatient Name\nJane Example\n01/02/1960\nSodium 140 mmol/L 135-145",
     [[/^Glucose/, "245 mg/dL", "70-99", "above"], [/^Sodium/, "140 mmol/L", "135-145", "within"]]],
+  // 9 Dec 2026: the lab's range on the line below the result was missed (a general guide was used).
+  ["the range on the next line", "Sample Lab\nPotassium 6.4 mmol/L\nReference: 3.5-5.1\nHemoglobin 9.1 g/dL\n12.0-\n15.5\nCreatinine 2.1 mg/dL 0.6-\n1.2 H",
+    [[/^Potassium/, "6.4 mmol/L", "3.5-5.1", "above"], [/^Hemoglobin/, "9.1 g/dL", "12.0-15.5", "below"], [/^Creatinine/, "2.1 mg/dL", "0.6-1.2", "above"]]],
+  // A column heading is never a qualifier: names, then results, then ranges, must not pair "Potassium" with 140.
+  ["a column layout never pairs a name with the wrong number", "Sample Lab\nTest\nSodium\nPotassium\nResult\n140\n6.4\nRange\n135-145\n3.5-5.1",
+    [[/^Potassium/, null]]],
 ];
 
 let failed = 0;
@@ -59,10 +65,12 @@ for (const [name, text, expected] of CASES) {
   await page.goto(`${base}#report-title`, { waitUntil: "load" });
   await page.fill("#report-text", text);
   await page.click("#analyze-report");
-  await page.waitForSelector("#report-results .report-summary", { state: "attached", timeout: 15000 });
+  await page.waitForSelector("#report-results .v1-result-card", { state: "attached", timeout: 15000 });
+  await page.waitForTimeout(200);
   const rows = await page.evaluate(() => JSON.parse(localStorage.getItem("carewiseReports") || "[]")[0]?.results || []);
   const problems = expected.flatMap(([pattern, value, range, status]) => {
     const row = rows.find((r) => pattern.test(r.name));
+    if (value === null) return row ? [`${row.name}: read as ${row.value}, but this layout must not be read`] : [];
     if (!row) return [`${pattern} not read`];
     const got = `${row.value} [${row.range}] ${row.status}`;
     return got === `${value} [${range}] ${status}` ? [] : [`${row.name}: got ${got}, expected ${value} [${range}] ${status}`];
