@@ -1,6 +1,6 @@
 # Development status (read this first on every run)
 
-Last verified run: 2026-11-17, daily run at 04:23 UTC.
+Last verified run: 2026-12-10, daily run at 04:23 UTC.
 
 ## Repository state
 
@@ -574,3 +574,17 @@ Six of these were added to `report-edge-formats.mjs` (now 11 cases, already in C
 **Tests:** `report-edge-formats.mjs` has 2 more cases (20 in total) and a "must not be read" check. Both new cases fail on the previous branch code. All 45 CI checks pass locally.
 
 **Next task:** owner decisions are unchanged. Engineering: keep probing synthetic layouts, especially any change that joins lines, against column-style tables.
+
+## Run on 10 Dec (daily, 04:23 UTC)
+
+**Open PRs:** backend #65 and frontend #181 are clean and green, with no comments. Mains are unchanged. The live smoke on 9 Dec was red only because of the AI key (B1).
+
+**Fix: a known test printed with its range before the result is listed instead of silently dropped.**
+- **Found (probe of 18 synthetic layouts):** "Potassium 3.5-5.1 mmol/L 6.4 H" was not read. With a normal sodium on the same report, the page said "Your lab results are within the lab's ranges … Nothing urgent stands out". The same happened for "Potassium (3.5-5.1) 6.4 H" and "Potassium 3.5 - 5.1 6.4 mmol/L H".
+- **Fix:** such a line gets its own notice above the summary, quoted word for word: "The result on one line could not be read … ask your doctor what it means" (Spanish included). Nothing is guessed: the value is not read from it. A line is listed only when it names a known test, shows a printed range and another number after the name, and the usual reader reads nothing from it. No rule, threshold, urgency or existing wording changed; the pack is unchanged.
+- **Still open (owner decision, unchanged):** the summary headline still says "within the lab's ranges" when a line was not read.
+- **Other layouts probed and read correctly:** two tests side by side, current then previous columns, decimal commas, ">500", "(H)" and "[range]", dot leaders, tabs, "x10^3/uL", "(ref 3.5 - 5.1)", collection dates after the range, repeats.
+- **Tests:** `unread-lines.mjs` has 14 new checks (57 in total); they fail on the previous code. No notice on any of the 160 pack reports or the 10,000 stress reports; a planted line is caught (control). All 45 CI checks pass locally.
+- **Evidence:** `docs/evidence/2026-12-10-range-first-before.png` and `-after.png`.
+
+**Next task:** owner decisions are unchanged. Engineering: a known test with a blank result ("Potassium   mmol/L 3.5-5.1") is still dropped silently; list it the same way, checked against column-style tables.

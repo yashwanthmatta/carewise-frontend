@@ -2,7 +2,8 @@
 // (1 Dec 2026). Found: "Hepatitis C Antibody Reactive (Nonreactive)" next to a normal potassium was
 // dropped and the page said every result was within the lab's ranges. Lines on tests it does not
 // know that print "Reactive", "Positive", "Detected" or "Abnormal" are now shown word for word above
-// the summary, and so (3 Dec) are result-shaped lines on unknown tests, such as a Spanish printout.
+// the summary, and so (3 Dec) are result-shaped lines on unknown tests, such as a Spanish printout,
+// and (10 Dec) result-shaped lines on known tests that still could not be read.
 // Nothing is interpreted, scored or counted. Synthetic reports only.
 // Usage: serve the site on :4173, then node scripts/eval/unread-lines.mjs
 import fs from "node:fs";
@@ -46,6 +47,16 @@ for (const line of ["Hemoglobin 9.8 g/dL 12.0-15.5 Comment: specimen clotted", "
   check((await noResult(line)).length === 0, `not listed: "${line}"`);
 }
 
+// 10 Dec 2026: a known test on a result-shaped line that still is not read (the range printed before
+// the result) is listed, instead of being dropped behind "within the lab's ranges".
+const known = (text) => page.evaluate((t) => unreadKnownLines(t), text);
+for (const line of ["Potassium 3.5-5.1 mmol/L 6.4 H", "Potassium (3.5-5.1) 6.4 H", "Potassium 3.5 - 5.1 6.4 mmol/L H", "Sodium 136-145 mmol/L 128 L"]) {
+  check((await known(line)).length === 1, `a known test that is not read is listed: "${line}"`);
+}
+for (const line of ["Potassium 6.4 mmol/L 3.5-5.1 H", "Potassium 4.1 6.4 mmol/L 3.5-5.1", "Hemoglobin 9,1 g/dL 12,0-15,5", "Potassium: 6.4 mmol/L (ref 3.5 - 5.1)", "Vitamin B12 450 pg/mL 200-900", "Potassium 6.4 mmol/L 3.5-5.1 Collected 12/01/2026 08:30", "Potassium mmol/L 3.5-5.1", "Potassium PENDING mmol/L 3.5-5.1", "Sodium 140"]) {
+  check((await known(line)).length === 0, `a line that is read (or has no result) is not listed here: "${line}"`);
+}
+
 // No false alarms on the clinician pack's synthetic reports, which are all read by the usual rules.
 const csv = fs.readFileSync(new URL("../../docs/clinical-validation-2026-10-20.8/validation-cases.csv", import.meta.url), "utf8");
 const rows = [];
@@ -62,7 +73,7 @@ const rows = [];
 const textAt = rows[0].indexOf("report_text");
 const texts = rows.slice(1).map((r) => r[textAt]).filter(Boolean);
 const noisy = [];
-for (const text of texts) { const hits = await flagged(text); if (hits.length) noisy.push(hits[0]); }
+for (const text of texts) { const hits = [...await flagged(text), ...await known(text)]; if (hits.length) noisy.push(hits[0]); }
 check(texts.length > 100 && noisy.length === 0, `no notice on the ${texts.length} pack reports (${noisy.slice(0, 3).join(" | ")})`);
 
 // End to end: the notice sits above the summary and quotes the line exactly.
@@ -96,6 +107,14 @@ await explain("Sample Lab\nPotassium PENDING mmol/L 3.5-5.1\nSodium 140 mmol/L 1
 state = await page.evaluate(() => [...document.querySelectorAll("#report-results .report-unread")].map((n) => n.innerText.replace(/\s+/g, " ")).join(" | "));
 check(/One test on your report has no result/.test(state) && /Potassium PENDING/.test(state), `a pending potassium is listed above the summary (${state.slice(0, 140)})`);
 
+await explain("Sample Lab\nSodium 140 mmol/L 136-145\nPotassium 3.5-5.1 mmol/L 6.4 H");
+state = await page.evaluate(() => {
+  const note = [...document.querySelectorAll("#report-results .report-unread")].find((n) => /could not be read/.test(n.innerText));
+  const summary = document.querySelector("#report-results .report-summary");
+  return { text: note?.innerText.replace(/\s+/g, " ") || "", above: Boolean(note && summary && note.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING) };
+});
+check(/The result on one line could not be read/.test(state.text) && /Potassium 3\.5-5\.1 mmol\/L 6\.4 H/.test(state.text) && state.above, `a range-first potassium is quoted above the summary (${state.text.slice(0, 140)})`);
+
 await explain("Sample Lab\nPotassium 4.2 mmol/L 3.5-5.1");
 check(!(await page.locator("#report-results .report-unread").count()), "no notice on an ordinary report");
 
@@ -107,6 +126,9 @@ await page.selectOption("[data-report-language]", "es").catch(() => {});
 await explain("Sample Lab\nHepatitis C Antibody Reactive (Nonreactive)\nPotassium 4.2 mmol/L 3.5-5.1");
 state = await page.locator("#report-results .report-unread").innerText().catch(() => "");
 check(/Una línea de su informe no se leyó/.test(state), "the notice is in Spanish when the report language is Spanish");
+await explain("Sample Lab\nSodium 140 mmol/L 136-145\nPotassium 3.5-5.1 mmol/L 6.4 H");
+state = await page.locator("#report-results .report-unread").innerText().catch(() => "");
+check(/No se pudo leer el resultado de una línea/.test(state), "the could-not-read notice is in Spanish too");
 
 await browser.close();
 if (failed) { console.log(`${failed} unread-line check(s) failed`); process.exit(1); }

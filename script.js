@@ -6664,6 +6664,26 @@ function noResultLines(text) {
   }).slice(0, 5);
 }
 
+// 10 Dec 2026: a test FollowThrough Health knows, on a line shaped like a result, that it still could
+// not read is listed too. Before, "Potassium 3.5-5.1 mmol/L 6.4 H" (the range printed before the
+// result) dropped potassium, and with a normal sodium the page said "within the lab's ranges".
+// Shape: after the test's name, a printed range and another number that is not part of a range,
+// a date, or a word ("B12", "1O8"). Nothing is guessed: the line is quoted, never read.
+const KNOWN_LINE_RANGE = /(?<![\d.,/-])\d+(?:\.\d+)?\s*[-–]\s*\d+(?:\.\d+)?(?![\d.,/]|\s*[-–]\s*\d)/g;
+function unreadKnownLines(text) {
+  return String(text || "").split("\n").map((line) => line.trim()).filter((line) => {
+    if (!line || line.length > 160) return false;
+    const plain = normalizeReportText(line);
+    const names = COMPILED.flatMap(({ patterns }) => patterns.map((pattern) => plain.match(pattern)).filter(Boolean));
+    if (!names.length) return false;
+    const rest = plain.slice(Math.max(...names.map((m) => m.index + m[0].length)));
+    if (!rest.match(KNOWN_LINE_RANGE)) return false;
+    const leftover = rest.replace(KNOWN_LINE_RANGE, " ").replace(DATE_PATTERN, " ");
+    if (!/(?<![\w.,/:-])\d+(?:\.\d+)?(?![\w.,/:])/.test(leftover)) return false;
+    return readLabPanel(line).length === 0;
+  }).slice(0, 5);
+}
+
 function unreadFlaggedLines(text) {
   return String(text || "").split("\n").map((line) => line.trim()).filter((line) => {
     if (!line || line.length > 160 || !(UNREAD_FLAG_WORD.test(line) || UNREAD_RESULT_LINE.test(line))) return false;
@@ -6929,6 +6949,7 @@ function analyzeReportTextLocally(rawText) {
     scanOnly,
     noData,
     unreadFlagged: unreadFlaggedLines(rawText),
+    unreadKnown: unreadKnownLines(rawText),
     noResult: noResultLines(rawText),
   };
 }
@@ -7207,7 +7228,7 @@ function renderSummaryStats(view) {
 
 // Shown above the summary, so a line FollowThrough Health did not read is never hidden behind "in range".
 function renderUnreadFlagged(analysis) {
-  return renderNoResult(analysis) + renderUnreadLines(analysis);
+  return renderNoResult(analysis) + renderUnreadKnown(analysis) + renderUnreadLines(analysis);
 }
 
 function renderNoResult(analysis) {
@@ -7223,6 +7244,25 @@ function renderNoResult(analysis) {
   return `
       <section class="report-unread" role="note" aria-labelledby="report-noresult-title">
         <h3 id="report-noresult-title">${escapeHtml(title)}</h3>
+        <ul>${lines.map((line) => `<li><code>${escapeHtml(line)}</code></li>`).join("")}</ul>
+        <p>${escapeHtml(body)}</p>
+      </section>`;
+}
+
+// A test FollowThrough Health knows, printed in a layout it could not read (10 Dec 2026).
+function renderUnreadKnown(analysis) {
+  const lines = analysis?.unreadKnown || [];
+  if (!lines.length) return "";
+  const es = reportLanguage === "es";
+  const title = es
+    ? (lines.length === 1 ? "No se pudo leer el resultado de una línea" : `No se pudieron leer los resultados de ${lines.length} líneas`)
+    : (lines.length === 1 ? "The result on one line could not be read" : `The results on ${lines.length} lines could not be read`);
+  const body = es
+    ? "El informe imprime esta prueba de una forma que FollowThrough Health no pudo leer, así que no está incluida en el resumen. Búsquela en su informe original y pregunte a su médico qué significa."
+    : "Your report prints this test in a way FollowThrough Health could not read, so it is not included in the summary. Find it on your original report and ask your doctor what it means.";
+  return `
+      <section class="report-unread" role="note" aria-labelledby="report-unreadknown-title">
+        <h3 id="report-unreadknown-title">${escapeHtml(title)}</h3>
         <ul>${lines.map((line) => `<li><code>${escapeHtml(line)}</code></li>`).join("")}</ul>
         <p>${escapeHtml(body)}</p>
       </section>`;
