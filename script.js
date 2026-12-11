@@ -6670,17 +6670,25 @@ function noResultLines(text) {
 // Shape: after the test's name, a printed range and another number that is not part of a range,
 // a date, or a word ("B12", "1O8"). Nothing is guessed: the line is quoted, never read.
 const KNOWN_LINE_RANGE = /(?<![\d.,/-])\d+(?:\.\d+)?\s*[-–]\s*\d+(?:\.\d+)?(?![\d.,/]|\s*[-–]\s*\d)/g;
-function unreadKnownLines(text) {
+// 11 Dec 2026: the same for a known test printed with a range but no result ("Potassium  mmol/L
+// 3.5-5.1"), or with its result on a later line the reader does not join, when that test was not
+// read anywhere on the report. Before, potassium was dropped and the page said "within the lab's ranges".
+const UNIT_ANYWHERE = new RegExp(UNIT_PATTERN.source, "gi");
+function unreadKnownLines(text, panelResults = readLabPanel(text)) {
+  const read = new Set(panelResults.map((item) => item.key));
   return String(text || "").split("\n").map((line) => line.trim()).filter((line) => {
     if (!line || line.length > 160) return false;
     const plain = normalizeReportText(line);
-    const names = COMPILED.flatMap(({ patterns }) => patterns.map((pattern) => plain.match(pattern)).filter(Boolean));
-    if (!names.length) return false;
-    const rest = plain.slice(Math.max(...names.map((m) => m.index + m[0].length)));
+    const named = COMPILED.flatMap(({ test, patterns }) => patterns.map((pattern) => plain.match(pattern)).filter(Boolean).map((match) => ({ key: test.key, match })));
+    if (!named.length) return false;
+    const rest = plain.slice(Math.max(...named.map(({ match }) => match.index + match[0].length)));
     if (!rest.match(KNOWN_LINE_RANGE)) return false;
     const leftover = rest.replace(KNOWN_LINE_RANGE, " ").replace(DATE_PATTERN, " ");
-    if (!/(?<![\w.,/:-])\d+(?:\.\d+)?(?![\w.,/:])/.test(leftover)) return false;
-    return readLabPanel(line).length === 0;
+    if (/(?<![\w.,/:-])\d+(?:\.\d+)?(?![\w.,/:])/.test(leftover)) return readLabPanel(line).length === 0;
+    // No result on the line: listed only when the test was not read from anywhere else on the report,
+    // and the line is not one of the no-result words, which have their own notice.
+    if (/\d/.test(leftover.replace(UNIT_ANYWHERE, " ")) || NO_RESULT_WORD.test(line)) return false;
+    return named.every(({ key }) => !read.has(key));
   }).slice(0, 5);
 }
 
@@ -6949,7 +6957,7 @@ function analyzeReportTextLocally(rawText) {
     scanOnly,
     noData,
     unreadFlagged: unreadFlaggedLines(rawText),
-    unreadKnown: unreadKnownLines(rawText),
+    unreadKnown: unreadKnownLines(rawText, panelResults),
     noResult: noResultLines(rawText),
   };
 }

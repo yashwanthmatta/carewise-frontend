@@ -3,7 +3,8 @@
 // dropped and the page said every result was within the lab's ranges. Lines on tests it does not
 // know that print "Reactive", "Positive", "Detected" or "Abnormal" are now shown word for word above
 // the summary, and so (3 Dec) are result-shaped lines on unknown tests, such as a Spanish printout,
-// and (10 Dec) result-shaped lines on known tests that still could not be read.
+// and (10 Dec) result-shaped lines on known tests that still could not be read, and (11 Dec) known
+// tests printed with a range but no result that is read.
 // Nothing is interpreted, scored or counted. Synthetic reports only.
 // Usage: serve the site on :4173, then node scripts/eval/unread-lines.mjs
 import fs from "node:fs";
@@ -53,8 +54,17 @@ const known = (text) => page.evaluate((t) => unreadKnownLines(t), text);
 for (const line of ["Potassium 3.5-5.1 mmol/L 6.4 H", "Potassium (3.5-5.1) 6.4 H", "Potassium 3.5 - 5.1 6.4 mmol/L H", "Sodium 136-145 mmol/L 128 L"]) {
   check((await known(line)).length === 1, `a known test that is not read is listed: "${line}"`);
 }
-for (const line of ["Potassium 6.4 mmol/L 3.5-5.1 H", "Potassium 4.1 6.4 mmol/L 3.5-5.1", "Hemoglobin 9,1 g/dL 12,0-15,5", "Potassium: 6.4 mmol/L (ref 3.5 - 5.1)", "Vitamin B12 450 pg/mL 200-900", "Potassium 6.4 mmol/L 3.5-5.1 Collected 12/01/2026 08:30", "Potassium mmol/L 3.5-5.1", "Potassium PENDING mmol/L 3.5-5.1", "Sodium 140"]) {
-  check((await known(line)).length === 0, `a line that is read (or has no result) is not listed here: "${line}"`);
+for (const line of ["Potassium 6.4 mmol/L 3.5-5.1 H", "Potassium 4.1 6.4 mmol/L 3.5-5.1", "Hemoglobin 9,1 g/dL 12,0-15,5", "Potassium: 6.4 mmol/L (ref 3.5 - 5.1)", "Vitamin B12 450 pg/mL 200-900", "Potassium 6.4 mmol/L 3.5-5.1 Collected 12/01/2026 08:30", "Potassium PENDING mmol/L 3.5-5.1", "Sodium 140"]) {
+  check((await known(line)).length === 0, `a line that is read (or has a no-result word) is not listed here: "${line}"`);
+}
+
+// 11 Dec 2026: a known test with a range but no result on its line is listed, unless that test was
+// read elsewhere on the report (a separate reference-range section) or has a no-result word.
+for (const text of ["Sodium 140 mmol/L 136-145\nPotassium mmol/L 3.5-5.1", "Sodium 140 mmol/L 136-145\nPotassium            3.5-5.1", "Sodium 140 mmol/L 136-145\nPotassium mmol/L 3.5-5.1\n6.4 H", "Sodium 140 mmol/L 136-145\nWBC x10^3/uL 4.0-11.0"]) {
+  check((await known(text)).length === 1, `a known test with no result read is listed: "${text.replace(/\n/g, " / ")}"`);
+}
+for (const text of ["Sodium 140 mmol/L 136-145\nPotassium 4.1 mmol/L\nReference ranges: Sodium 136-145, Potassium 3.5-5.1", "Potassium 4.1 mmol/L\nPotassium (serum) reference interval 3.5-5.1 mmol/L", "Potassium PENDING mmol/L 3.5-5.1", "Sodium 140 mmol/L 136-145\nPotassium mmol/L\n6.4 3.5-5.1", "Test\nSodium\nPotassium\nResult\n140\n6.4\nRange\n136-145\n3.5-5.1"]) {
+  check((await known(text)).length === 0, `not listed (read elsewhere, no-result word, or no range on the line): "${text.replace(/\n/g, " / ")}"`);
 }
 
 // No false alarms on the clinician pack's synthetic reports, which are all read by the usual rules.

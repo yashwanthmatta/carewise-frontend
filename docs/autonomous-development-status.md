@@ -1,6 +1,6 @@
 # Development status (read this first on every run)
 
-Last verified run: 2026-12-10, daily run at 04:23 UTC.
+Last verified run: 2026-12-11, daily run at 04:23 UTC.
 
 ## Repository state
 
@@ -588,3 +588,16 @@ Six of these were added to `report-edge-formats.mjs` (now 11 cases, already in C
 - **Evidence:** `docs/evidence/2026-12-10-range-first-before.png` and `-after.png`.
 
 **Next task:** owner decisions are unchanged. Engineering: a known test with a blank result ("Potassium   mmol/L 3.5-5.1") is still dropped silently; list it the same way, checked against column-style tables.
+
+## Run on 11 Dec (daily, 04:23 UTC)
+
+**Open PRs:** backend #65 and frontend #181 are clean and green, with no comments. Mains are unchanged. The live smoke on 10 Dec (23:36) was red only because of the AI key (B1).
+
+**Fix: a known test printed with a range but no result that is read is listed instead of silently dropped.**
+- **Before:** "Potassium mmol/L 3.5-5.1" (blank result), and "Potassium mmol/L 3.5-5.1" followed by "6.4 H" on the next line, both dropped potassium. With a normal sodium the page said "Your lab results are within the lab's ranges … Nothing urgent stands out".
+- **Now:** the line is quoted in the 10 Dec notice "The result on one line could not be read" (English and Spanish). It is listed only when that test was not read anywhere else on the report (so a separate reference-range section is not listed), and not when the line has a no-result word (those have their own notice). Nothing is guessed; no rule, threshold, urgency or wording changed; the pack is unchanged.
+- **Test changed on purpose:** the 10 Dec check that "Potassium mmol/L 3.5-5.1" alone is not listed was that day's scope; it is now a "listed" case.
+- **Tests:** `unread-lines.mjs` has 8 new checks (65 in total); the 4 "listed" ones fail on the 10 Dec code. No notice on any of the 160 pack reports or the 10,000 stress reports; a planted line is caught (control). All 45 CI checks pass locally.
+- **Evidence:** `docs/evidence/2026-12-11-blank-result-before.png` and `-after.png`.
+
+**Next task:** owner decisions are unchanged. Engineering: probe a result on the line after "name, unit, range" to see if it can be read safely (today it is listed, not read); keep checking column-style tables.
