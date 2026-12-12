@@ -1,6 +1,6 @@
 # Development status (read this first on every run)
 
-Last verified run: 2026-11-17, daily run at 04:23 UTC.
+Last verified run: 2026-12-12, daily run at 04:23 UTC.
 
 ## Repository state
 
@@ -300,3 +300,318 @@ Earlier list, kept for reference:
 
 **Next task:** B5. Each result card gets an explicit "check this value against your report" step, and a mismatch is counted in aggregate.
 
+## Run on 24 Nov (daily, 04:24 UTC)
+
+**Open PRs:** none before this run. Frontend #179 (turnaround: docs, funnel, founder page, `.8` pack) was merged on 23 Nov. Read-only checks on every main are green. The live backend smoke ran 4 hours late on 23 Nov and failed on `provider_auth_rejected`. The Anthropic key (E-001) is still rejected, now for 3 days.
+
+**Done (roadmap B5, the "verify" step of the core workflow):**
+- **The question:** every result card asks "Does this match your report? Yes / No".
+  - **Yes:** confirms the check.
+  - **No:** explains the fix and offers "Show me the line", which selects that exact line in the report text. Nothing is changed for the person.
+- **Counting:** each answer sends one anonymous count, once per card and answer: `value_confirmed` or `value_mismatch`. The backend PR accepts both names, and the founder page shows "match / do not". No value, test name or text is sent.
+- **Other details:**
+  - Spanish wording is included.
+  - The question is hidden when printing.
+  - No medical wording, rule or value changed.
+
+**Tests:** new `scripts/eval/value-check.mjs`, also in CI: 25 checks at 1280 and 320 px plus Spanish. `usage-events.mjs` covers the new names. Full suite below.
+
+**Next task:** B7 (move "Lab testing" and "For clinics" out of the top navigation) needs the owner's yes first. Until then, the next engineering task is the history comparison checks from the owner's priority 2: "identify when comparisons are not valid", for different units or ranges.
+
+## Run on 25 Nov (daily, 04:23 UTC)
+
+**Open PRs:** backend #65 and frontend #181 are both green and waiting for the owner. Read-only checks on every main are green. The live smoke failed again on 24 Nov (`provider_auth_rejected`, day 4).
+
+**Fixed (patient safety, the owner's priority 2: "identify when comparisons are not valid"):**
+- **Bug 1, wrong verdict:** "What changed since your last report" compared numbers without checking units. A synthetic glucose of 126 mg/dL followed by 7.2 mmol/L was shown as "improving". 7.2 mmol/L is about 130 mg/dL, so the value had risen.
+- **Bug 2, wrong unit:** the line printed only the new unit ("126 → 7.2 mmol/L"), so the old value looked like 126 mmol/L.
+- **The fix:**
+  - Units are compared as printed, ignoring case and spaces. Nothing is converted.
+  - When units differ, the row says "different units, so the numbers are not compared", and the count line adds "N not compared".
+  - Each value keeps its own unit: "126 mg/dL → 7.2 mmol/L".
+  - "Back in range" and "now outside" still show across units, because each uses its own report's lab range.
+  - A missing unit on one side is not assumed to match.
+- **Unchanged:** no rule, threshold or urgency. The History trend chart already refused to draw mixed units. The mobile app has no comparison.
+- **Tests:** new `scripts/eval/compare-units.mjs`, in CI. It checks the function directly and then two real reports explained in sequence. 6 of its checks fail on the old code.
+
+**Next task:** B7 still waits for the owner's yes. Engineering next: "Compare the same laboratory test over time" in History should also flag a change of lab range between reports (owner priority 2).
+
+## Run on 26 Nov (daily, 04:23 UTC)
+
+**Open PRs:** backend #65 and frontend #181 are both green and still waiting for the owner, with no review comments. Every main is unchanged and green.
+
+**Done (owner priority 2, "see dates, units and reference ranges; identify when comparisons are not valid"):**
+- **Gap:** History → "Results over time" showed each report's lab range on its own row. When two labs printed different ranges for the same test, nothing said so, and the chart could suggest the values sat on one scale.
+- **Fix:** the trend card now says: "These reports printed different lab ranges. Compare each result with the range on its own row."
+  - The note appears only on the test whose ranges differ.
+  - Values and ranges are shown unchanged.
+- **Tests:** `history-trends.mjs` has 2 new checks at desktop and phone sizes. They fail on the old code.
+
+**Next task:** B7 still waits for the owner. Engineering next: check the doctor brief and the share packet for the same cross-unit or cross-range comparisons.
+
+
+## Run on 27 Nov (daily, 04:23 UTC)
+
+**Open PRs:** backend #65 and frontend #181 are green and still waiting for the owner, with no review comments. Every main is unchanged and green. The live backend smoke is still red only because the AI key is rejected (`provider_auth_rejected`, B1).
+
+**Done (owner priority 2, continued from 26 Nov): what goes to the doctor now keeps each report's unit.**
+- **Gap:** "What changed" was fixed on screen on 25 Nov, but four other places still printed "126 → 7.2 mmol/L", giving the earlier mg/dL value the newer report's unit:
+  - the printable doctor summary;
+  - the share-packet PDF;
+  - the "Share with my doctor" link (the snapshot did not carry the earlier unit);
+  - the clinic visit summary (backend `/clinics/{id}/patients/{ref}/summary`).
+  The label already said "different units, so the numbers are not compared"; only the numbers were wrong.
+- **Fix:** one formatter (`changeValues`) shows "126 mg/dL → 7.2 mmol/L" when the units differ and "4.2 → 4.4 mmol/L" when they match. Nothing is converted or rounded. The share snapshot and the backend clinic summary now carry `before_unit`; older shared links without it still read as before.
+- **Tests:** `compare-units.mjs` has 9 new checks covering the summary, the PDF, the snapshot, the shared-link viewer (including an old link) and the clinic view. 6 of them fail on the old code. Backend: `test_visit_summary_keeps_each_reports_unit` is new; 291 passed, ruff clean. Frontend: all 42 CI checks pass locally.
+- **PRs:** frontend #181 (cache stays at 247); backend #65.
+
+**Next task:** B7 still waits for the owner. Engineering next: the clinic visit summary (backend) lists a change whenever the value text differs, even when the units differ. Check whether its "status" wording ever implies a direction across units.
+
+## Run on 28 Nov (daily, 04:23 UTC)
+
+**Open PRs:** backend #65 and frontend #181 were green before this run, with no review comments. Every main is unchanged and green. The live backend smoke is still red only because the AI key is rejected (`provider_auth_rejected`, B1), for the fourth day running.
+
+**Done: the clinic visit summary no longer counts a change between two units as "changed".**
+- **Gap:** the backend listed a change whenever the value text differed. As a result:
+  - 162 mg/dL then 4.2 mmol/L LDL was counted in the agenda's "N changed since last time", although nothing was compared;
+  - 5.5 mg/dL then 5.5 mmol/L was left out as "no change", because the numbers matched.
+- **Fix:**
+  - **Backend:** compares units as printed, ignoring case and spaces. A row is kept when either the units or the value differ, and is marked `units_differ`.
+  - **Clinic view:** shows "different units, so the numbers are not compared" on that row, and leaves it out of the agenda count. When an older server sends no flag, the view also compares the units itself.
+  - Nothing is converted; the status shown is still the latest lab's own.
+- **Tests:**
+  - Backend: a new `test_visit_summary_marks_different_units_even_when_the_numbers_match`; 292 passed, ruff and readiness clean. Three docbridge tests fail on the old code.
+  - Frontend: a new `clinic-visit-units.mjs` (5 checks, in CI) drives the real clinic view with a simulated signed-in clinic and synthetic labs. 3 of its checks fail on the old code. All 43 CI checks pass locally.
+- **PRs:** frontend #181 and backend #65, which should still be merged first.
+
+**Next task:** B7 still waits for the owner. Engineering next: the patient packet page (`packet.html`, what a clinic's patient opens) shows values from one lab only. Check whether it repeats any comparison text from the clinic side.
+
+## Run on 29 Nov (daily, 04:23 UTC)
+
+**Open PRs:** backend #65 and frontend #181 are green and still waiting for the owner, with no review comments. Every main is unchanged and green. The live backend smoke has been red for five days, only because the AI key is rejected (`provider_auth_rejected`, B1).
+
+**Done: the cross-unit audit is complete. No code change was needed today.** Every place that compares one lab with another was checked:
+- The patient packet page (`packet.html` / `packet-view.js`) shows one lab's numbers only and makes no comparison.
+- The mobile app lists saved lab values, each with its own unit and date, and computes no direction or change.
+- The backend computes no direction (improving or worsening) anywhere. Its only comparison is the clinic visit summary, fixed on 28 Nov.
+- Fixed in #181 and #65 (25–28 Nov): the on-screen "What changed", History trends (different ranges), the doctor summary, the PDF, the shared link and the clinic view.
+
+**Next task:** every engineering item in the roadmap backlog is done or waits on the owner:
+- B1, the AI key;
+- B2, the sign-in key;
+- B3, database lockdown, backfill and backups;
+- B4, a clinician reviewer;
+- B7, the navigation decision;
+- B8, research materials;
+- B11, the free plan;
+- B12, device testing.
+
+Until one of these moves, daily runs keep the PRs green and look for patient-safety defects in the core flow (upload → verify → understand → compare → doctor visit) using synthetic reports.
+
+## Run on 30 Nov (daily, 04:23 UTC)
+
+**Open PRs:** backend #65 and frontend #181 are green and still waiting for the owner. Every main is unchanged and green. The live backend smoke is still red only because of the AI key (B1), six days running.
+
+**Probe of the core flow with 12 hard synthetic reports.** Every value, unit, range and flag was read correctly, including:
+- `>60` and `<0.01` values;
+- decimal commas;
+- `HH` flags;
+- two tests on one line;
+- a "(previous 2.4)" note.
+
+The urgent cases (glucose 45, platelets 12, potassium 6.8) all showed "Some results need prompt attention".
+
+**Found (wording, so it needs owner approval; not changed):** the summary headline says "Several results need attention" whenever more than half the results are outside the range. So one result out of one, or one out of two, reads "Several results need attention". The body under it gives the correct count ("1 of your 1 lab results…"), and urgency is not affected.
+- No case in the clinician pack hits this: all 15 "Several" cases have 3 or more results outside.
+- **Proposed fix (owner approval needed, because it is patient-facing wording):** use "One result needs attention" (Spanish: "Un resultado necesita atención") when exactly one result is outside, and leave every other headline as it is. This would change pack cases where one result of several is outside (today "A few results need attention"), so the pack would be regenerated for the clinician to review.
+
+**Next task:** if the owner approves the wording, make the change, regenerate the pack and add an eval. Otherwise keep probing the core flow with synthetic reports.
+
+## Run on 1 Dec (daily, 04:23 UTC)
+
+**Open PRs:** backend #65 and frontend #181 were green and clean, with no review comments. Every main is unchanged. The live backend smoke has been red for seven days, only because of the AI key (B1).
+
+**Patient-safety fix: a line that was not read is no longer hidden behind "in range".**
+- **Found (second probe, 12 hard synthetic reports):** FollowThrough Health only reads tests it knows. A line for any other test was dropped silently. "Hepatitis C Antibody Reactive (Nonreactive)" next to a normal potassium gave "Your lab results are within the lab's ranges … Nothing urgent stands out". An HIV or COVID line alone gave only "No results found".
+- **Fix (a reading notice; no rule, threshold, urgency or existing wording changed):** when a line prints "Reactive", "Positive", "Detected" or "Abnormal" on a test it does not know, the page shows the line word for word above the summary. It says the line was not read, is not in the summary, and should be checked on the original report with a doctor. Spanish included.
+  - Negatives are not listed: "Nonreactive", "Non-reactive", "Not detected", "No abnormal".
+  - Tests it reads are not listed (CRP, urine dipstick).
+  - Text is escaped.
+- **Bug caught before pushing:** the first version tested the shared global name patterns, which moved their position and changed one pack case (H-37). The pack guard and both 5,000-report stress runs caught it. The detector now uses its own copies, and the pack is unchanged.
+- **Tests:** new `unread-lines.mjs` (in CI, 19 checks, including no notice on any of the 160 pack reports). All 44 CI checks pass locally. Evidence: `docs/evidence/2026-12-01-unread-line-before.png` and `-after.png`.
+
+**Owner decision (proposed, not done):** the summary headline still says "Your lab results are within the lab's ranges" above such a report, with the notice shown first. Proposal: when a notice is shown, do not use the all-clear headline. This changes summary logic, so it needs owner and clinician approval. The same applies to the doctor summary, PDF and shared link, which do not yet list unread lines.
+
+**Next task:** if approved, the headline change, plus unread lines in the doctor summary, PDF and shared link. Otherwise more synthetic probes (qualitative results, multi-page formats).
+
+## Run on 2 Dec (daily, 04:23 UTC)
+
+**Open PRs:** backend #65 and frontend #181 are clean and green, with no review comments. Every main is unchanged. GitHub skipped several scheduled jobs on 1 Dec (the live backend smoke and the live browser check), so the last smoke result is still 30 Nov: red, only because of the AI key (B1).
+
+**Probe of 10 common printout layouts (synthetic).** All were read correctly:
+- tab-separated columns with a flag column;
+- a page break with a repeated header and a patient line;
+- "(Ref: …) Flag: H";
+- dotted leaders;
+- bracketed ranges;
+- duplicate lines;
+- µmol/L creatinine;
+- a full cholesterol panel;
+- the ALT (SGPT) name.
+
+Six of these were added to `report-edge-formats.mjs` (now 11 cases, already in CI) so they stay read correctly. This is a test-only change.
+
+**Evidence for the pending owner decision on the headline count:** one slightly high result on its own (glucose 102, ALT 45) gets "Several results need attention". This is common, not an edge case.
+
+**Next task:** waiting on the owner for the two summary-headline decisions (single-result count; no all-clear when a line was not read). Meanwhile, keep probing with synthetic reports: scanned-PDF text quirks and Spanish-language printouts.
+
+## Run on 3 Dec (daily, 04:23 UTC)
+
+**Open PRs:** backend #65 and frontend #181 are clean and green, with no comments. Mains are unchanged. The live smoke is red only because of the AI key (B1).
+
+**Patient-safety fix (extends 1 Dec): result lines on tests FollowThrough Health does not know are listed.**
+- **Found (probe of Spanish and scanned-PDF text):**
+  - Spanish printouts are not read at all ("Glucosa", "Hemoglobina", "Potasio", "Plaquetas").
+  - "Potasio 6,9 mmol/L 3,5-5,1 CRITICO" next to a normal TSH gave "Your lab results are within the lab's ranges … Nothing urgent stands out".
+- **Fix:** the 1 Dec notice now also lists lines shaped like a lab result on a test it does not know: a name, a number, then a printed range or a high, low or critical word (English or Spanish). The line is quoted word for word above the summary. Dates, page numbers, IDs and phone numbers are not listed. No rule, threshold, urgency or existing wording changed; the pack is unchanged.
+- **Tests:**
+  - `unread-lines.mjs` has 13 new checks (32 in total).
+  - No notice on any of the 160 pack reports, nor on the 10,000 stress-run reports (seeds 101 and 202 --hard). A control with a planted line hit 300 of 300.
+  - All 44 CI checks pass locally.
+  - Evidence: `docs/evidence/2026-12-03-spanish-critical-after.png`.
+
+**More urgent now (owner):** under the notice, the summary still says "Nothing urgent stands out", directly below a line the lab marked CRITICO. Proposal: when any line was not read, drop the all-clear headline and the "Nothing urgent stands out" sentence. This needs owner and clinician approval, because it changes summary logic.
+
+**Also found (not changed yet):** in OCR-style text, "Hemoglobin 1 3.5 g/dL" (a stray space inside the number) is read as 1 g/dL and called urgent. That is a false alarm, not false reassurance. Next: route a number followed by a lone digit group to the existing "check this number" step rather than reading it.
+
+**Next task:** the split-number misread above. Then Spanish test names, if the owner wants Spanish printouts read rather than only flagged.
+
+## Run on 4 Dec (daily, 04:23 UTC)
+
+**Open PRs:** backend #65 and frontend #181 are clean and green, with no comments. Mains are unchanged.
+- GitHub is still skipping scheduled jobs.
+- The last live smoke (3 Dec, 08:21) failed with a connection timeout, likely a free-plan cold start. The production monitor at 11:28 showed the API healthy.
+
+**Fix (from the 3 Dec probe): a number split by a stray space is asked about, not read wrongly.**
+- **Before:** photo or PDF text "Hemoglobin 1 3.5 g/dL 12.0-15.5" (13.5 with a stray space) was read as 1 g/dL and called urgent.
+- **Now:** when the value alone is far outside the printed range, but the value joined to the next digits is near it, the existing "Check this number" step asks: 1 or 13.5. The person's choice is used, and nothing is assumed. While unconfirmed, the existing rule still keeps a possibly critical value urgent.
+- Ordinary and truly abnormal values are not asked about: glucose 98, platelets 12, hemoglobin 6.2, WBC 2, potassium 7.
+- This applies only to text read from a photo or PDF, as the existing number check does. No rule, threshold or wording changed.
+- **Tests:** new `ocr-split-number.mjs` (10 checks, in CI), which fails on the old code. All 45 CI checks pass locally, including both 5,000-report stress runs and the pack check.
+
+**Next task:** the owner decisions are unchanged (two headlines, the AI key, the sign-in key, B7, an uptime monitor). Engineering next: Spanish test names, if the owner wants Spanish printouts read; otherwise more synthetic probes (PDF two-column text, units in brackets).
+
+## Run on 5 Dec (daily, 04:23 UTC)
+
+**Open PRs:** backend #65 and frontend #181 are clean and green, with no comments. Mains are unchanged. The live smoke on 4 Dec was red only because of the AI key (B1).
+
+**Fix: an ordinal in a test's name is no longer read as the result.**
+- **Found (probe of 10 printout layouts):** "TSH, 3rd gen 0.03 mIU/L 0.40-4.50 L" was read as TSH 3. It was labelled Low only because of the lab's own L flag, but the value shown was wrong and looked normal. TSH 0.03 is very low.
+- **Fix:** ordinals such as "3rd", "2nd" and "4th" after a test name are blanked before the value is read, and every other position on the line is kept. TSH now reads 0.03, "Far below the lab's range". No rule, threshold or wording changed.
+- **Also checked and correct:** units in brackets, a flag before a bracketed range, two tests side by side, LDL in mmol/L, an A1C with three printed ranges, and eGFR "(>=60)".
+- **Tests:** `report-edge-formats.mjs` has 4 more cases (15 in total, already in CI). The ordinal case fails on the old code. All 45 CI checks pass locally, including the pack check and both stress runs.
+
+**Next task:** owner decisions are unchanged. Engineering: keep probing (lines with two numbers before the range, "Result: N/A", "see note"), or Spanish test names if the owner wants Spanish printouts read.
+
+## Run on 6 Dec (daily, 04:23 UTC)
+
+**Open PRs:** backend #65 and frontend #181 are clean and green, with no comments. Mains are unchanged. The live smoke on 5 Dec was red only because of the AI key (B1).
+
+**Fix: a timing note after a test name is no longer read as the result.**
+- **Found (probe of 10 more formats):**
+  - "Glucose 1 hour post 210 mg/dL <140" was read as glucose **1**. The real high value, 210, was lost, and a false urgent warning was shown.
+  - "Sodium 2 hr 128" was read as sodium **2**.
+- **Fix:** like the 5 Dec ordinal fix, timing notes after a test name ("2 hr", "1 hour", "30 min") are blanked before the value is read. A lone "H" is a flag, never a time, so "BUN 32 H" still reads 32. No rule, threshold or wording changed.
+- **Also checked:** a previous value in brackets, "(repeat)", a trailing comment and "25-OH Total" all read correctly. "N/A", "see note", "PENDING" and "Hemolyzed, unable to report" read nothing, which is correct because there is no result to read.
+- **Tests:** `report-edge-formats.mjs` has 2 more cases (17 in total, in CI). The timing case fails on the old code. All 45 CI checks pass locally.
+
+**Next task:** owner decisions are unchanged. Engineering: when a known test is printed with no result ("Potassium N/A", "PENDING"), consider listing it in the not-read notice, so a report with a pending potassium does not read as complete. This is a reading notice, not a rule; check the pack and stress runs for noise first.
+
+## Run on 7 Dec (daily, 04:23 UTC)
+
+**Open PRs:** backend #65 and frontend #181 are clean and green, with no comments. Mains are unchanged. The live smoke on 6 Dec was red only because of the AI key (B1).
+
+**Fix: a test printed with no result is listed instead of silently dropped.**
+- **Before:** "Potassium PENDING mmol/L 3.5-5.1" next to a normal sodium read "Your lab results are within the lab's ranges", as if the report were complete.
+- **Now:** a known test printed with a no-result word gets its own notice above the summary, which quotes the line: "One test on your report has no result … Ask the lab or your doctor when the result will be ready." Spanish is included.
+  - No-result words: pending, N/A, not reported, unable to report, see note, cancelled, hemolyzed, insufficient, QNS, to follow.
+  - The line is listed only when no number stands between the test name and that word. So "Potassium 4.1 … see note" and "LDL 130 … see comment" are not listed.
+- **Not changed:** this is a reading notice. No rule, threshold, urgency or existing wording changed, and the pack is unchanged.
+- **Tests:**
+  - `unread-lines.mjs` has 11 new checks (43 in total).
+  - No notice appears on any of the 160 pack reports or the 10,000 stress reports.
+  - All 45 CI checks pass locally.
+
+**Next task:** owner decisions are unchanged. Engineering: keep probing with synthetic reports (reference ranges split across lines, results in a separate column from names).
+
+## Run on 8 Dec (daily, 04:23 UTC)
+
+**Open PRs:** backend #65 and frontend #181 are clean and green, with no comments. Mains are unchanged. The live smoke on 7 Dec was red only because of the AI key (B1).
+
+**Fix: a qualifier line between a test name and its value no longer loses the result.**
+- **Found (probe of split layouts):** "Glucose" / "Fasting" / "245 mg/dL 70-99 H" on three lines was not read. With a normal sodium on the same report, the page said "Your lab results are within the lab's ranges … Nothing urgent stands out".
+- **Fix:** the existing join of a wrapped name with the value on the next line now also handles one short qualifier line in between. It applies only when the first line names a test FollowThrough Health knows, so "Patient Name" / "Jane Example" / "01/02/1960" is not joined. No rule or wording changed.
+- **Also probed:**
+  - A range printed on the line after the value is not picked up, so the common general guide is used and labelled as such. The values are still correct; this is a known limitation, not fixed today.
+  - Tables printed as separate columns (all names, then all results, then all ranges) read nothing and say "No results found". There is no false all-clear in that case.
+- **Tests:** `report-edge-formats.mjs` has 1 more case (18 in total). It fails on the old code. All 45 CI checks pass locally.
+
+**Next task:** owner decisions are unchanged. Engineering: pick up a range printed on the line after the value ("Reference: 3.5-5.1") so the lab's own range is used instead of the general guide.
+
+## Run on 9 Dec (daily, 04:23 UTC)
+
+**Open PRs:** backend #65 and frontend #181 are clean and green, with no comments. Mains are unchanged. The live smoke on 8 Dec was red only because of the AI key (B1).
+
+**Fix: the lab's range printed on the line below the result is now used.**
+- **Before:** "Potassium 6.4 mmol/L" then "Reference: 3.5-5.1", "Hemoglobin 9.1 g/dL" then "12.0-" then "15.5", and "Creatinine 2.1 mg/dL 0.6-" then "1.2 H" all used a common general guide instead of the lab's range.
+- **Now:** the range line is joined to its result. This happens only when the result line names a known test, has a number and no range of its own, and the next lines hold nothing but a range. No rule or wording changed.
+
+**Regression caught and fixed (introduced on this branch on 8 Dec; never on main or live):**
+- The 8 Dec qualifier join treated the column heading "Result" as a qualifier, so a column layout ("Potassium" / "Result" / "140") read **potassium as 140** and showed a false urgent warning.
+- Column headings (Result, Value, Units, Range, Flag, Reference and others) are now never qualifiers, and that layout reads nothing again.
+- A new test case asserts that potassium is not read from it.
+
+**Tests:** `report-edge-formats.mjs` has 2 more cases (20 in total) and a "must not be read" check. Both new cases fail on the previous branch code. All 45 CI checks pass locally.
+
+**Next task:** owner decisions are unchanged. Engineering: keep probing synthetic layouts, especially any change that joins lines, against column-style tables.
+
+## Run on 10 Dec (daily, 04:23 UTC)
+
+**Open PRs:** backend #65 and frontend #181 are clean and green, with no comments. Mains are unchanged. The live smoke on 9 Dec was red only because of the AI key (B1).
+
+**Fix: a known test printed with its range before the result is listed instead of silently dropped.**
+- **Found (probe of 18 synthetic layouts):** "Potassium 3.5-5.1 mmol/L 6.4 H" was not read. With a normal sodium on the same report, the page said "Your lab results are within the lab's ranges … Nothing urgent stands out". The same happened for "Potassium (3.5-5.1) 6.4 H" and "Potassium 3.5 - 5.1 6.4 mmol/L H".
+- **Fix:** such a line gets its own notice above the summary, quoted word for word: "The result on one line could not be read … ask your doctor what it means" (Spanish included). Nothing is guessed: the value is not read from it. A line is listed only when it names a known test, shows a printed range and another number after the name, and the usual reader reads nothing from it. No rule, threshold, urgency or existing wording changed; the pack is unchanged.
+- **Still open (owner decision, unchanged):** the summary headline still says "within the lab's ranges" when a line was not read.
+- **Other layouts probed and read correctly:** two tests side by side, current then previous columns, decimal commas, ">500", "(H)" and "[range]", dot leaders, tabs, "x10^3/uL", "(ref 3.5 - 5.1)", collection dates after the range, repeats.
+- **Tests:** `unread-lines.mjs` has 14 new checks (57 in total); they fail on the previous code. No notice on any of the 160 pack reports or the 10,000 stress reports; a planted line is caught (control). All 45 CI checks pass locally.
+- **Evidence:** `docs/evidence/2026-12-10-range-first-before.png` and `-after.png`.
+
+**Next task:** owner decisions are unchanged. Engineering: a known test with a blank result ("Potassium   mmol/L 3.5-5.1") is still dropped silently; list it the same way, checked against column-style tables.
+
+## Run on 11 Dec (daily, 04:23 UTC)
+
+**Open PRs:** backend #65 and frontend #181 are clean and green, with no comments. Mains are unchanged. The live smoke on 10 Dec (23:36) was red only because of the AI key (B1).
+
+**Fix: a known test printed with a range but no result that is read is listed instead of silently dropped.**
+- **Before:** "Potassium mmol/L 3.5-5.1" (blank result), and "Potassium mmol/L 3.5-5.1" followed by "6.4 H" on the next line, both dropped potassium. With a normal sodium the page said "Your lab results are within the lab's ranges … Nothing urgent stands out".
+- **Now:** the line is quoted in the 10 Dec notice "The result on one line could not be read" (English and Spanish). It is listed only when that test was not read anywhere else on the report (so a separate reference-range section is not listed), and not when the line has a no-result word (those have their own notice). Nothing is guessed; no rule, threshold, urgency or wording changed; the pack is unchanged.
+- **Test changed on purpose:** the 10 Dec check that "Potassium mmol/L 3.5-5.1" alone is not listed was that day's scope; it is now a "listed" case.
+- **Tests:** `unread-lines.mjs` has 8 new checks (65 in total); the 4 "listed" ones fail on the 10 Dec code. No notice on any of the 160 pack reports or the 10,000 stress reports; a planted line is caught (control). All 45 CI checks pass locally.
+- **Evidence:** `docs/evidence/2026-12-11-blank-result-before.png` and `-after.png`.
+
+**Next task:** owner decisions are unchanged. Engineering: probe a result on the line after "name, unit, range" to see if it can be read safely (today it is listed, not read); keep checking column-style tables.
+
+## Run on 12 Dec (daily, 04:23 UTC)
+
+**Open PRs:** backend #65 and frontend #181 are clean and green, with no comments or reviews. Mains are unchanged. The live smoke on 11 Dec (23:57) was red only because of the AI key (B1).
+
+**Fix: a result line whose test name is one letter ("K 6.4 mmol/L 3.5-5.1") is listed instead of silently dropped.**
+- **Found (probe of 18 short-name and flag layouts):** "K 6.4 mmol/L 3.5-5.1" (potassium at a level labs often treat as urgent) was neither read nor listed. With a normal sodium the page said "Your lab results are within the lab's ranges … Nothing urgent stands out". "K+", "Cr" and "Glu" were already listed; only one-letter names were missed.
+- **Fix:** the unknown-test notice ("One line on your report was not read") now also accepts a one-letter name. "K" is not read as potassium: one letter is not enough to be sure which test it is. No rule, threshold, urgency or wording changed; the pack is unchanged.
+- **Also probed and read correctly:** Hgb, Plt, "↑", "3.5 to 5.1", upper case, mEq/L, "A" flag, "(range) HIGH", troponin "<0.04", INR, calcium, magnesium, "Sodium (Na)".
+- **Decided not to do (from the 11 Dec next task):** reading a result printed on the line after "name, unit, range". In column-style tables a value-only line can belong to a different test, so joining it could put a wrong value on a test. It stays listed in the "could not be read" notice, which is safe.
+- **Tests:** `unread-lines.mjs` has 8 new checks (73 in total); 2 fail on the previous code. No notice on any of the 160 pack reports or the 10,000 stress reports; a planted line is caught (control). All 45 CI checks pass locally.
+- **Evidence:** `docs/evidence/2026-12-12-one-letter-name-before.png` and `-after.png`.
+
+**Next task:** owner decisions are unchanged (above all the headline that still says "within the lab's ranges" when a line was not read). Engineering: probe photo/OCR text of the same layouts (spacing and misread letters), since most real reports arrive as photos.

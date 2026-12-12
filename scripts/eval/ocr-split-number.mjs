@@ -1,0 +1,41 @@
+// A number split by a stray space in photo or PDF text ("Hemoglobin 1 3.5" for 13.5) is asked about,
+// never read as 1 g/dL and called urgent without a question (4 Dec 2026). The person picks the number
+// printed on their report; nothing is assumed. Ordinary and truly abnormal values are not asked about.
+// Synthetic reports only. Usage: serve the site on :4173, then node scripts/eval/ocr-split-number.mjs
+const { chromium } = await import("playwright").catch(() => import("/opt/node22/lib/node_modules/playwright/index.mjs"));
+const base = process.env.CAREWISE_EVAL_URL || "http://localhost:4173/";
+let failed = 0;
+const check = (ok, label) => { if (!ok) failed += 1; console.log(`${ok ? "ok  " : "FAIL"} ${label}`); };
+
+const browser = await chromium.launch();
+const context = await browser.newContext({ serviceWorkers: "block" });
+await context.route(/fonts\.|jsdelivr|onrender/, (route) => route.abort());
+const page = await context.newPage();
+await page.goto(`${base}#report-title`, { waitUntil: "domcontentloaded" });
+await page.waitForFunction(() => typeof checkOcrNumbers === "function" && typeof showOcrResult === "function");
+
+const asks = (text) => page.evaluate((t) => checkOcrNumbers(t).checks.map((c) => `${c.name}: ${c.read} or ${c.other || "-"}`), text);
+let got = await asks("Sample Lab\nHemoglobin 1 3.5 g/dL 12.0-15.5");
+check(got.length === 1 && /1 or 13\.5/.test(got[0]), `"Hemoglobin 1 3.5" asks 1 or 13.5 (${got.join("; ")})`);
+got = await asks("Sample Lab\nSodium 1 38 mmol/L 135-145");
+check(got.length === 1 && /1 or 138/.test(got[0]), `"Sodium 1 38" asks 1 or 138 (${got.join("; ")})`);
+const others = (text) => page.evaluate((t) => checkOcrNumbers(t).checks.map((c) => String(c.other || "")), text);
+for (const [line, joined] of [["Glucose 98 mg/dL 70-99", ""], ["Platelets 12 x10^3/uL 150-450", ""], ["Hemoglobin 6.2 g/dL 12.0-15.5", ""], ["White blood cells 2 4.0-11.0", "24.0"], ["Potassium 7 3.5-5.1", "73.5"]]) {
+  const list = await others(`Sample Lab\n${line}`);
+  check(!joined || !list.includes(joined), `no split-number question for "${line}" (${list.filter(Boolean).join("; ") || "none"})`);
+}
+
+// End to end through the photo flow: the question is shown, and the person's choice is used.
+await page.evaluate((text) => showOcrResult(text, "photo"), "Sample Lab\nHemoglobin 1 3.5 g/dL 12.0-15.5\nSodium 140 mmol/L 135-145");
+await page.waitForSelector("#report-results .report-summary");
+const before = (await page.innerText("#report-results")).replace(/\s+/g, " ");
+check(/Check this number/.test(before), "the split hemoglobin is marked \"Check this number\"");
+check(await page.locator('#ocr-checks [data-ocr-choice="13.5"]').count() === 1, "13.5 is offered as a choice");
+await page.click('#ocr-checks [data-ocr-choice="13.5"]');
+await page.waitForTimeout(400);
+const after = (await page.innerText("#report-results")).replace(/\s+/g, " ");
+check(/within the lab's ranges/.test(after) && !/prompt attention/.test(after), `after choosing 13.5 the report is read as in range (${after.slice(0, 160)})`);
+
+await browser.close();
+if (failed) { console.log(`${failed} split-number check(s) failed`); process.exit(1); }
+console.log("All split-number checks passed");

@@ -436,6 +436,48 @@ function joinWrappedNames(lines) {
             out.push(`${line.trim()} ${lines[i + 1].trim()}`);
             i += 1;
         }
+        // 8 Dec 2026: a short qualifier between the name and the value ("Glucose" / "Fasting" / "245 mg/dL
+        // 70-99 H") lost the result, and the report read "within the lab's ranges". Joined only when the
+        // first line names a test FollowThrough Health knows.
+        else if (!/\d/.test(line) && line.trim().length > 1 && line.trim().length <= 40
+            && !/\d/.test(lines[i + 1] || "") && (lines[i + 1] || "").trim().length > 1 && (lines[i + 1] || "").trim().length <= 25
+            // A column heading is never a qualifier (9 Dec 2026: "Potassium" / "Result" / "140" read potassium as 140).
+            && !/^\s*(?:results?|values?|units?|range|ref(?:erence)?|flags?|tests?|names?|status|normal|interval|comments?|notes?)\b/i.test(lines[i + 1] || "")
+            && /^\s*[<>]?\d/.test(lines[i + 2] || "") && KNOWN_NAME_PATTERNS().some((pattern) => pattern.test(line))) {
+            out.push(`${line.trim()} ${lines[i + 1].trim()} ${lines[i + 2].trim()}`);
+            i += 2;
+        }
+        else
+            out.push(line);
+    }
+    return joinRangeOnNextLine(out);
+}
+// 9 Dec 2026: the lab's range printed on the line below its result ("Potassium 6.4 mmol/L" then
+// "Reference: 3.5-5.1", or "12.0-" then "15.5") was missed and a general guide was used instead.
+// Joined only when the result line names a known test, has a number and no range of its own, and the
+// next line holds nothing but a range.
+const RANGE_ONLY_LINE = /^\s*(?:(?:ref(?:erence)?\.?(?:\s*(?:range|interval|values?))?|normal(?:\s*range)?|range)\s*:?\s*)?\(?\[?\s*(?:[<>]=?\s*\d+(?:\.\d+)?|\d+(?:\.\d+)?\s*(?:-|–|to)\s*\d+(?:\.\d+)?)\s*\]?\)?\s*$/i;
+const HAS_RANGE = /\d+(?:\.\d+)?\s*(?:-|–)\s*\d+(?:\.\d+)?|[<>]=?\s*\d/;
+function joinRangeOnNextLine(lines) {
+    const out = [];
+    for (let i = 0; i < lines.length; i += 1) {
+        const line = lines[i];
+        const next = lines[i + 1] || "";
+        const known = () => KNOWN_NAME_PATTERNS().some((pattern) => pattern.test(line));
+        // A range on its own two lines, broken after its dash: "Hemoglobin 9.1 g/dL" / "12.0-" / "15.5".
+        if (/\d/.test(line) && !HAS_RANGE.test(line) && /^\s*\d+(?:\.\d+)?\s*[-–]\s*$/.test(next) && /^\s*\d+(?:\.\d+)?\s*$/.test(lines[i + 2] || "") && known()) {
+            out.push(`${line.replace(/\s+$/, "")} ${next.trim()}${lines[i + 2].trim()}`);
+            i += 2;
+        }
+        // A range broken after its dash: "Hemoglobin 9.1 g/dL 12.0-" then "15.5".
+        else if (/\d\s*[-–]\s*$/.test(line) && /^\s*\d+(?:\.\d+)?\b/.test(next) && known()) {
+            out.push(`${line.replace(/\s+$/, "")}${next.trim()}`);
+            i += 1;
+        }
+        else if (/\d/.test(line) && !HAS_RANGE.test(line) && RANGE_ONLY_LINE.test(next) && known()) {
+            out.push(`${line.replace(/\s+$/, "")} ${next.trim().replace(/^(?:ref(?:erence)?\.?(?:\s*(?:range|interval|values?))?|normal(?:\s*range)?|range)\s*:?\s*/i, "")}`);
+            i += 1;
+        }
         else
             out.push(line);
     }
@@ -480,7 +522,12 @@ function readLabPanel(text) {
             return;
         const repeat = !fresh;
         const { test, index, length } = found;
-        const rest = line.slice(index + length);
+        // An ordinal in the test's name ("TSH, 3rd gen 0.03") is never the result (5 Dec 2026: TSH 0.03 was
+        // read as 3), nor is a timing note ("Glucose 1 hour post 210", 6 Dec 2026: read as 1). Both are blanked
+        // to spaces, so every other position on the line stays the same. A lone "H" is a flag, never a time.
+        const rest = line.slice(index + length)
+            .replace(/(?<![\d.,])\d{1,2}(?:st|nd|rd|th)\b/gi, (match) => " ".repeat(match.length))
+            .replace(/(?<![\d.,])\d{1,3}\s*(?:hrs?|hours?|mins?|minutes?)(?![a-z])/gi, (match) => " ".repeat(match.length));
         if (/ratio/i.test(line.slice(index, index + length + 12)))
             return;
         if (test.key.startsWith("urine")) {
@@ -4930,7 +4977,14 @@ function checkOcrColumn(line) {
   const [low, high] = dash ? [Number(dash[1]), Number(dash[2])] : /[<≤]/.test(comparator[1]) ? [0, Number(comparator[2])] : [Number(comparator[2]), Number(comparator[2]) * 10];
   const near = (value) => value >= low * 0.5 && value <= high * 2;
   const token = String(row.valueText);
-  if (near(row.value) || !/^\d+(?:\.\d)?$/.test(token)) return null;
+  if (near(row.value)) return null;
+  // A number split by a stray space ("Hemoglobin 1 3.5" for 13.5, 4 Dec 2026): when the value alone is
+  // far outside the printed range but the value joined to the next digits is near it, ask. Never assumed.
+  if (/^\d+$/.test(token)) {
+    const split = line.match(new RegExp(`(?<![\\d.,])${token}\\s(\\d{1,3}(?:\\.\\d+)?)(?![\\d.,])`));
+    if (split && near(Number(`${token}${split[1]}`))) return { key: row.key, name, read: token, value: token, other: `${token}${split[1]}` };
+  }
+  if (!/^\d+(?:\.\d)?$/.test(token)) return null;
   const rangeDecimals = /\./.test(row.rangeText);
   let other = null;
   if (!token.includes(".")) {
@@ -5876,9 +5930,13 @@ function renderHistoryTrends(allReports, personFilter) {
     <div class="trend-grid">${groups.map((group) => {
       const units = new Set(group.entries.map((entry) => entry.parts?.unit || ""));
       const chart = trendChartSvg(group);
+      // Different labs can print different ranges for the same test (26 Nov 2026). The values are
+      // still shown exactly; this only says each one belongs with its own row's range.
+      const ranges = new Set(group.entries.filter((entry) => entry.range).map((entry) => String(entry.range).replace(/\s+/g, "")));
       return `<article class="trend-card">
         <h5>${escapeHtml(group.name)}</h5>
         ${chart || `<p class="history-trends-note">${units.size > 1 ? "The units differ between reports, so these are not drawn on one chart." : "Listed, not drawn: a value with < or > has no exact point."}</p>`}
+        ${ranges.size > 1 ? `<p class="history-trends-note trend-range-note">These reports printed different lab ranges. Compare each result with the range on its own row.</p>` : ""}
         <table class="trend-table"><thead><tr><th scope="col">Date</th><th scope="col">Result</th><th scope="col">Lab's range</th></tr></thead><tbody>
           ${group.entries.map((entry) => `<tr><td>${escapeHtml(entry.known ? formatTestDate(entry.when) : `Saved ${formatTestDate(entry.when)}`)}</td><td><strong>${escapeHtml(entry.value)}</strong>${entry.label ? `<span class="trend-label trend-label-${escapeHtml(entry.status || "none")}">${escapeHtml(entry.label)}</span>` : ""}</td><td>${escapeHtml(entry.range || "Not printed")}</td></tr>`).join("")}
         </tbody></table>
@@ -6577,6 +6635,73 @@ function readBpAtHome(lower) {
   return /(?:home|self[- ]?measured|at home)[^\n]{0,40}(?:blood pressure|\bbp\b)|(?:blood pressure|\bbp\b)[^\n]{0,40}(?:at home|home reading|self[- ]?measured)/.test(lower);
 }
 
+// Lines FollowThrough Health does not read but that print a positive-looking word ("Reactive",
+// "Positive", "Detected", "Abnormal") on a test it does not know, such as an HIV or hepatitis C
+// antibody (1 Dec 2026). Found: "Hepatitis C Antibody Reactive (Nonreactive)" next to a normal
+// potassium was dropped, and the page said every result was in range. These lines are shown word
+// for word so the person checks them on the report; nothing is interpreted, scored or counted.
+const UNREAD_FLAG_WORD = /(?<![a-z])(?<!non[\s-])(?<!not\s)(?<!no\s)(reactive|positive|detected|abnormal)(?![a-z])/i;
+let knownNamePatterns = null;
+const KNOWN_NAME_PATTERNS = () => (knownNamePatterns ||= COMPILED_GLOBAL.map((pattern) => new RegExp(pattern.source, "i")));
+// 3 Dec 2026: the same for a line shaped like a lab result (a name, a number, then a printed range
+// or a high/low/critical word) on a test FollowThrough Health does not know, for example a Spanish
+// printout: "Potasio 6,9 mmol/L 3,5-5,1 CRITICO" next to a normal TSH read "within the lab's ranges".
+// Dates ("2026-10-01") and page numbers are not ranges, so headers and footers are not listed.
+// 12 Dec 2026: a one-letter name counts too ("K 6.4 mmol/L 3.5-5.1" was neither read nor listed).
+const UNREAD_RESULT_LINE = /^[A-Za-zÀ-ÿ][^\d\n]{0,40}?[\s:]\s*[<>]?\d+(?:[.,]\d+)?\b(?=.*(?:(?<![\d.,/-])\d+(?:[.,]\d+)?\s*[-–]\s*\d+(?:[.,]\d+)?(?![\d.,/]|\s*[-–]\s*\d)|[<>]\s*\d|(?<![a-z])(?:high|low|alto|alta|bajo|baja|critical|cr[ií]tico|cr[ií]tica|anormal|abnormal|[HL]{1,2}\*?)(?![a-z])))/i;
+// 7 Dec 2026: a test FollowThrough Health knows, printed with no result ("Potassium PENDING", "N/A",
+// "unable to report"), is listed too, so a report with a pending potassium never reads as complete.
+// Only when no number stands between the test's name and the no-result word.
+const NO_RESULT_WORD = /(?<![a-z])(?:pending|n\/a|not reported|unable to report|see (?:note|comment)|cancell?ed|hemoly[sz]ed|haemoly[sz]ed|insufficient|QNS|TNP|not performed|to follow)(?![a-z])/i;
+function noResultLines(text) {
+  return String(text || "").split("\n").map((line) => line.trim()).filter((line) => {
+    if (!line || line.length > 160) return false;
+    const word = line.match(NO_RESULT_WORD);
+    if (!word) return false;
+    const names = KNOWN_NAME_PATTERNS().map((pattern) => line.match(pattern)).filter((m) => m && m.index < word.index);
+    if (!names.length) return false;
+    const nameEnd = Math.max(...names.map((m) => m.index + m[0].length));
+    return !/\d/.test(line.slice(nameEnd, word.index));
+  }).slice(0, 5);
+}
+
+// 10 Dec 2026: a test FollowThrough Health knows, on a line shaped like a result, that it still could
+// not read is listed too. Before, "Potassium 3.5-5.1 mmol/L 6.4 H" (the range printed before the
+// result) dropped potassium, and with a normal sodium the page said "within the lab's ranges".
+// Shape: after the test's name, a printed range and another number that is not part of a range,
+// a date, or a word ("B12", "1O8"). Nothing is guessed: the line is quoted, never read.
+const KNOWN_LINE_RANGE = /(?<![\d.,/-])\d+(?:\.\d+)?\s*[-–]\s*\d+(?:\.\d+)?(?![\d.,/]|\s*[-–]\s*\d)/g;
+// 11 Dec 2026: the same for a known test printed with a range but no result ("Potassium  mmol/L
+// 3.5-5.1"), or with its result on a later line the reader does not join, when that test was not
+// read anywhere on the report. Before, potassium was dropped and the page said "within the lab's ranges".
+const UNIT_ANYWHERE = new RegExp(UNIT_PATTERN.source, "gi");
+function unreadKnownLines(text, panelResults = readLabPanel(text)) {
+  const read = new Set(panelResults.map((item) => item.key));
+  return String(text || "").split("\n").map((line) => line.trim()).filter((line) => {
+    if (!line || line.length > 160) return false;
+    const plain = normalizeReportText(line);
+    const named = COMPILED.flatMap(({ test, patterns }) => patterns.map((pattern) => plain.match(pattern)).filter(Boolean).map((match) => ({ key: test.key, match })));
+    if (!named.length) return false;
+    const rest = plain.slice(Math.max(...named.map(({ match }) => match.index + match[0].length)));
+    if (!rest.match(KNOWN_LINE_RANGE)) return false;
+    const leftover = rest.replace(KNOWN_LINE_RANGE, " ").replace(DATE_PATTERN, " ");
+    if (/(?<![\w.,/:-])\d+(?:\.\d+)?(?![\w.,/:])/.test(leftover)) return readLabPanel(line).length === 0;
+    // No result on the line: listed only when the test was not read from anywhere else on the report,
+    // and the line is not one of the no-result words, which have their own notice.
+    if (/\d/.test(leftover.replace(UNIT_ANYWHERE, " ")) || NO_RESULT_WORD.test(line)) return false;
+    return named.every(({ key }) => !read.has(key));
+  }).slice(0, 5);
+}
+
+function unreadFlaggedLines(text) {
+  return String(text || "").split("\n").map((line) => line.trim()).filter((line) => {
+    if (!line || line.length > 160 || !(UNREAD_FLAG_WORD.test(line) || UNREAD_RESULT_LINE.test(line))) return false;
+    // A test FollowThrough Health knows is read (or checked) by the usual rules, never listed here.
+    // Own non-global copies: testing the shared global patterns would move their lastIndex.
+    return !KNOWN_NAME_PATTERNS().some((pattern) => pattern.test(line));
+  }).slice(0, 5);
+}
+
 function analyzeReportTextLocally(rawText) {
   // Decimal commas ("1,4"), thousands commas and common misspellings are fixed first.
   const text = normalizeReportText(rawText);
@@ -6832,6 +6957,9 @@ function analyzeReportTextLocally(rawText) {
     scan,
     scanOnly,
     noData,
+    unreadFlagged: unreadFlaggedLines(rawText),
+    unreadKnown: unreadKnownLines(rawText, panelResults),
+    noResult: noResultLines(rawText),
   };
 }
 
@@ -7107,6 +7235,66 @@ function renderSummaryStats(view) {
         </div>`;
 }
 
+// Shown above the summary, so a line FollowThrough Health did not read is never hidden behind "in range".
+function renderUnreadFlagged(analysis) {
+  return renderNoResult(analysis) + renderUnreadKnown(analysis) + renderUnreadLines(analysis);
+}
+
+function renderNoResult(analysis) {
+  const lines = analysis?.noResult || [];
+  if (!lines.length) return "";
+  const es = reportLanguage === "es";
+  const title = es
+    ? (lines.length === 1 ? "Una prueba de su informe no tiene resultado" : `${lines.length} pruebas de su informe no tienen resultado`)
+    : (lines.length === 1 ? "One test on your report has no result" : `${lines.length} tests on your report have no result`);
+  const body = es
+    ? "El informe lista esta prueba sin un resultado (por ejemplo, pendiente o no informado), así que no está incluida en el resumen. Pregunte al laboratorio o a su médico cuándo estará el resultado."
+    : "The report lists this test without a result (for example pending or not reported), so it is not included in the summary. Ask the lab or your doctor when the result will be ready.";
+  return `
+      <section class="report-unread" role="note" aria-labelledby="report-noresult-title">
+        <h3 id="report-noresult-title">${escapeHtml(title)}</h3>
+        <ul>${lines.map((line) => `<li><code>${escapeHtml(line)}</code></li>`).join("")}</ul>
+        <p>${escapeHtml(body)}</p>
+      </section>`;
+}
+
+// A test FollowThrough Health knows, printed in a layout it could not read (10 Dec 2026).
+function renderUnreadKnown(analysis) {
+  const lines = analysis?.unreadKnown || [];
+  if (!lines.length) return "";
+  const es = reportLanguage === "es";
+  const title = es
+    ? (lines.length === 1 ? "No se pudo leer el resultado de una línea" : `No se pudieron leer los resultados de ${lines.length} líneas`)
+    : (lines.length === 1 ? "The result on one line could not be read" : `The results on ${lines.length} lines could not be read`);
+  const body = es
+    ? "El informe imprime esta prueba de una forma que FollowThrough Health no pudo leer, así que no está incluida en el resumen. Búsquela en su informe original y pregunte a su médico qué significa."
+    : "Your report prints this test in a way FollowThrough Health could not read, so it is not included in the summary. Find it on your original report and ask your doctor what it means.";
+  return `
+      <section class="report-unread" role="note" aria-labelledby="report-unreadknown-title">
+        <h3 id="report-unreadknown-title">${escapeHtml(title)}</h3>
+        <ul>${lines.map((line) => `<li><code>${escapeHtml(line)}</code></li>`).join("")}</ul>
+        <p>${escapeHtml(body)}</p>
+      </section>`;
+}
+
+function renderUnreadLines(analysis) {
+  const lines = analysis?.unreadFlagged || [];
+  if (!lines.length) return "";
+  const es = reportLanguage === "es";
+  const title = es
+    ? (lines.length === 1 ? "Una línea de su informe no se leyó" : `${lines.length} líneas de su informe no se leyeron`)
+    : (lines.length === 1 ? "One line on your report was not read" : `${lines.length} lines on your report were not read`);
+  const body = es
+    ? "FollowThrough Health no explica esta prueba, así que no está incluida en el resumen. Búsquela en su informe original y pregunte a su médico qué significa."
+    : "FollowThrough Health does not explain this test, so it is not included in the summary. Find it on your original report and ask your doctor what it means.";
+  return `
+      <section class="report-unread" role="note" aria-labelledby="report-unread-title">
+        <h3 id="report-unread-title">${escapeHtml(title)}</h3>
+        <ul>${lines.map((line) => `<li><code>${escapeHtml(line)}</code></li>`).join("")}</ul>
+        <p>${escapeHtml(body)}</p>
+      </section>`;
+}
+
 // Summary first: what matters, in plain words, before any numbers.
 function renderReportSummary(view, nextStep = "") {
   if (!view.headline && !view.body.length) return "";
@@ -7280,6 +7468,68 @@ function resultValueHtml(card) {
   return escapeHtml(value);
 }
 
+// "Does this match your report?" (roadmap B5, 24 Nov 2026). The reader can misread a number, unit or
+// range, so each card asks the person to check it against their own report. "No" points them to
+// the exact line in the report text to fix, then Explain again; nothing is changed for them. Each
+// answer adds one anonymous count (value_confirmed / value_mismatch), with no value, name or text.
+function renderValueCheck(card, line, es) {
+  const id = `vc-${String(card.key || card.name).replace(/[^a-z0-9]+/gi, "-").toLowerCase()}`;
+  return `
+            <div class="result-card-verify" data-value-check data-value-line="${escapeHtml(line || "")}" role="group" aria-labelledby="${id}">
+              <span id="${id}">${es ? "¿Coincide con su informe?" : "Does this match your report?"}</span>
+              <button type="button" class="result-card-verify-btn" data-value-answer="yes" aria-pressed="false">${es ? "Sí" : "Yes"}</button>
+              <button type="button" class="result-card-verify-btn" data-value-answer="no" aria-pressed="false">${es ? "No" : "No"}</button>
+              <p class="result-card-verify-note" role="status"></p>
+            </div>`;
+}
+
+function answerValueCheck(button) {
+  const box = button.closest("[data-value-check]");
+  if (!box) return;
+  const es = reportLanguage === "es";
+  const answer = button.dataset.valueAnswer;
+  box.querySelectorAll("[data-value-answer]").forEach((item) => item.setAttribute("aria-pressed", String(item === button)));
+  box.dataset.answered = answer;
+  const note = box.querySelector(".result-card-verify-note");
+  const line = box.dataset.valueLine || "";
+  if (answer === "yes") {
+    note.textContent = es ? "Gracias. Comprobado con su informe." : "Thanks. Checked against your report.";
+  } else {
+    note.innerHTML = `${escapeHtml(es
+      ? "Corrija la línea en el texto del informe para que coincida con su informe en papel, y luego pulse Explicar informe de nuevo."
+      : "Fix the line in the report text so it matches your paper report, then press Explain report again.")}${line ? ` <button type="button" class="secondary-button compact" data-value-fix>${es ? "Mostrar la línea" : "Show me the line"}</button>` : ""}`;
+  }
+  // One count per card and answer, so changing your mind does not double count.
+  const counted = (box.dataset.counted || "").split(",");
+  if (!counted.includes(answer)) {
+    box.dataset.counted = [...counted.filter(Boolean), answer].join(",");
+    trackReportUsage(answer === "yes" ? "value_confirmed" : "value_mismatch");
+  }
+}
+
+function showValueLine(button) {
+  const line = button.closest("[data-value-check]")?.dataset.valueLine || "";
+  const textArea = document.querySelector("#report-text");
+  if (!line || !textArea) return;
+  const lines = textArea.value.split("\n");
+  const index = lines.findIndex((item) => item.trim() === line.trim());
+  if (index < 0) return;
+  const start = lines.slice(0, index).reduce((total, item) => total + item.length + 1, 0);
+  textArea.scrollIntoView({ block: "center" });
+  textArea.focus({ preventScroll: true });
+  textArea.setSelectionRange(start, start + lines[index].length);
+  reportStatus.textContent = reportLanguage === "es"
+    ? "Corrija la línea resaltada y pulse Explicar informe."
+    : "Fix the highlighted line so it matches your report, then press Explain report.";
+}
+
+document.addEventListener("click", (event) => {
+  const answer = event.target.closest?.("[data-value-answer]");
+  if (answer) { answerValueCheck(answer); return; }
+  const fix = event.target.closest?.("[data-value-fix]");
+  if (fix) showValueLine(fix);
+});
+
 function renderResultCard(card, text, testIndex = -1) {
   const line = sourceLineFor(card);
   const es = reportLanguage === "es";
@@ -7291,6 +7541,7 @@ function renderResultCard(card, text, testIndex = -1) {
             ${card.rangeLabel ? `<p class="result-card-range">${escapeHtml(card.rangeLabel)}: ${escapeHtml(card.range || text.noRangePrinted)}</p>` : ""}
             ${card.note ? `<p class="result-card-range">${escapeHtml(card.note)}</p>` : ""}
             ${card.meaning ? `<h5 class="visually-hidden">${escapeHtml(text.whatMeans)}</h5><p class="result-card-meaning">${escapeHtml(card.meaning)}</p>` : ""}
+            ${renderValueCheck(card, line, es)}
             ${card.what || card.ask || line ? `<details class="result-card-more">
               <summary>${line ? (es ? "Más, y la línea de su informe" : "More, and the line in your report") : (es ? "Más sobre este resultado" : "More about this result")}</summary>
               ${line ? `<div class="result-card-source"><h5 class="result-card-source-title">${es ? "La línea de su informe" : "The line in your report"}</h5><code class="result-card-source-line">${escapeHtml(line)}</code>${pageRow ? `<button class="secondary-button compact result-card-source-page" type="button" data-source-line="${escapeHtml(line)}">${reportSourcePdf?.kind === "photo" ? (es ? "Verla en su foto" : "See it on your photo") : (es ? "Ver la página del informe" : "See it on the report page")}</button>` : ""}</div>` : ""}
@@ -7650,8 +7901,8 @@ async function copyPersonalPlan() {
 // ----- What changed since the last report (stored on this device only) -----
 const SNAPSHOT_KEY = "carewiseReportSnapshots";
 const CHANGE_TEXT = {
-  en: { title: "What changed since your last report", since: (d) => `Compared with your report from ${d}`, improved: "improved", worse: "need attention", same: "unchanged", improving: "improving", worsening: "moving away from the range", backIn: "back in range", stillOut: "still outside the range", newOut: "now outside the range", steady: "no change" },
-  es: { title: "Qué cambió desde su último informe", since: (d) => `Comparado con su informe del ${d}`, improved: "mejoraron", worse: "requieren atención", same: "sin cambios", improving: "mejorando", worsening: "alejándose del rango", backIn: "de vuelta en el rango", stillOut: "todavía fuera del rango", newOut: "ahora fuera del rango", steady: "sin cambios" },
+  en: { title: "What changed since your last report", since: (d) => `Compared with your report from ${d}`, improved: "improved", worse: "need attention", same: "unchanged", improving: "improving", worsening: "moving away from the range", backIn: "back in range", stillOut: "still outside the range", newOut: "now outside the range", steady: "no change", unitsDiffer: "different units, so the numbers are not compared", notCompared: "not compared" },
+  es: { title: "Qué cambió desde su último informe", since: (d) => `Comparado con su informe del ${d}`, improved: "mejoraron", worse: "requieren atención", same: "sin cambios", improving: "mejorando", worsening: "alejándose del rango", backIn: "de vuelta en el rango", stillOut: "todavía fuera del rango", newOut: "ahora fuera del rango", steady: "sin cambios", unitsDiffer: "unidades distintas, así que los números no se comparan", notCompared: "no comparados" },
 };
 
 // A plain count instead of a 0-100 score: how many results sit outside the lab's range.
@@ -7699,6 +7950,10 @@ function readSnapshots() {
   }
 }
 
+// Units are compared as printed, ignoring case and spaces ("mg/dL" = "mg/dl"). Nothing is converted:
+// a value in mg/dL and one in mmol/L are never put on one scale (24 Nov 2026: 126 mg/dL then
+// 7.2 mmol/L glucose was called "improving", although 7.2 mmol/L is the higher value).
+const unitKey = (unit) => String(unit || "").toLowerCase().replace(/\s+/g, "");
 function compareMarkers(before, now) {
   const previous = new Map(before.map((m) => [m.name.toLowerCase(), m]));
   return now.flatMap((m) => {
@@ -7706,14 +7961,17 @@ function compareMarkers(before, now) {
     if (!old) return [];
     const a = parseFloat(String(old.value).replace(/[^\d.-]/g, ""));
     const b = parseFloat(String(m.value).replace(/[^\d.-]/g, ""));
+    const sameUnit = unitKey(old.unit) === unitKey(m.unit);
     let kind = "same";
+    // Back in range / now outside compare each report with its own lab's range, so they stay valid.
     if (old.out && !m.out) kind = "backIn";
     else if (!old.out && m.out) kind = "newOut";
+    else if (!sameUnit) kind = "unitsDiffer";
     else if (Number.isFinite(a) && Number.isFinite(b) && a !== b && m.out) {
       const lowerIsBetter = (m.direction || old.direction) !== "high-good";
       kind = (lowerIsBetter ? b < a : b > a) ? "improving" : "worsening";
     } else if (String(old.value) !== String(m.value)) kind = "steady-changed";
-    return [{ name: m.name, before: old.value, now: m.value, unit: m.unit, kind, out: m.out }];
+    return [{ name: m.name, before: old.value, beforeUnit: old.unit || "", now: m.value, unit: m.unit, kind, out: m.out }];
   });
 }
 
@@ -7749,11 +8007,26 @@ function computeReportChanges(analysis) {
   return analysis._changes;
 }
 
+// "126 → 110 mg/dL" when both reports used one unit; "126 mg/dL → 7.2 mmol/L" when they did not, so
+// the earlier value never borrows the newer report's unit (27 Nov 2026: the doctor summary, the PDF and
+// the shared link printed "126 → 7.2 mmol/L"). The values are shown exactly as printed.
+function changeValues(row, arrow = "→") {
+  const before = String(row.before ?? "");
+  const now = String(row.now ?? "");
+  const unit = row.unit || "";
+  const beforeUnit = row.beforeUnit || "";
+  if (beforeUnit && unitKey(beforeUnit) !== unitKey(unit)) {
+    return `${before} ${beforeUnit} ${arrow} ${now}${unit ? ` ${unit}` : ""}`;
+  }
+  return `${before} ${arrow} ${now}${unit ? ` ${unit}` : ""}`;
+}
+
 function changeLabel(row, t) {
   if (row.kind === "backIn") return t.backIn;
   if (row.kind === "newOut") return t.newOut;
   if (row.kind === "improving") return `${t.improving}, ${t.stillOut}`;
   if (row.kind === "worsening") return `${t.worsening}, ${t.stillOut}`;
+  if (row.kind === "unitsDiffer") return t.unitsDiffer;
   return t.steady;
 }
 
@@ -7763,13 +8036,14 @@ function renderReportChanges(analysis) {
   const t = CHANGE_TEXT[reportLanguage === "es" ? "es" : "en"];
   const improved = changes.rows.filter((r) => r.kind === "backIn" || r.kind === "improving").length;
   const worse = changes.rows.filter((r) => r.kind === "newOut" || r.kind === "worsening").length;
-  const same = changes.rows.length - improved - worse;
+  const notCompared = changes.rows.filter((r) => r.kind === "unitsDiffer").length;
+  const same = changes.rows.length - improved - worse - notCompared;
   const arrow = (r) => (r.kind === "backIn" || r.kind === "improving" ? "▲" : r.kind === "newOut" || r.kind === "worsening" ? "▼" : "•");
   const date = new Date(`${changes.since}T12:00:00`).toLocaleDateString(reportLanguage === "es" ? "es" : undefined, { day: "numeric", month: "long", year: "numeric" });
   return `<section class="report-changes">
     <div class="report-changes-head"><h4>${escapeHtml(t.title)}</h4><span>${escapeHtml(t.since(date))}</span></div>
-    <p class="report-changes-counts"><b class="rc-good">${improved} ${escapeHtml(t.improved)}</b> · <b class="rc-bad">${worse} ${escapeHtml(t.worse)}</b> · <span>${same} ${escapeHtml(t.same)}</span></p>
-    <ul>${changes.rows.map((r) => `<li class="rc-${escapeHtml(r.kind)}"><span class="rc-arrow" aria-hidden="true">${arrow(r)}</span> <b>${escapeHtml(r.name)}</b> ${escapeHtml(String(r.before))} → ${escapeHtml(String(r.now))} ${escapeHtml(r.unit)} · ${escapeHtml(changeLabel(r, t))}</li>`).join("")}</ul>
+    <p class="report-changes-counts"><b class="rc-good">${improved} ${escapeHtml(t.improved)}</b> · <b class="rc-bad">${worse} ${escapeHtml(t.worse)}</b> · <span>${same} ${escapeHtml(t.same)}</span>${notCompared ? ` · <span>${notCompared} ${escapeHtml(t.notCompared)}</span>` : ""}</p>
+    <ul>${changes.rows.map((r) => `<li class="rc-${escapeHtml(r.kind)}"><span class="rc-arrow" aria-hidden="true">${arrow(r)}</span> <b>${escapeHtml(r.name)}</b> ${escapeHtml(changeValues(r))} · ${escapeHtml(changeLabel(r, t))}</li>`).join("")}</ul>
   </section>`;
 }
 
@@ -8260,6 +8534,7 @@ function renderLocalReportAnalysis(analysis) {
         </div>
         ${analysis.scanOnly || analysis.noData ? `<div class="result-score"><strong>${escapeHtml(analysis.noData ? "—" : SCAN_TEXT[reportLanguage === "es" ? "es" : "en"].scoreLabel)}</strong><small>${escapeHtml(riskLabelText)}</small></div>` : ""}
       </div>
+      ${renderUnreadFlagged(analysis)}
       ${(() => {
         // One clear line on when to contact the doctor: inside the summary when there is one.
         const nextStep = analysis.noData ? "" : reportView.emergency ? reportView.text.emergencyNext : analysis.riskLevel === "urgent" ? ui.nextUrgent : analysis.riskLevel === "needs_review" ? ui.nextReview : analysis.riskLevel === "attention" ? ui.nextAttention : ui.nextRoutine;
@@ -8419,7 +8694,7 @@ ${view.headline ? `<h2>Summary</h2><p><b>${escapeHtml(view.headline)}.</b> ${esc
 ${view.tests.length ? `<h2>Tests on the report (compared with the lab's printed range)</h2><table><tr><th>Test</th><th>Result</th><th>Lab range</th><th>Status</th></tr>${view.tests.map((item) => `<tr><td>${escapeHtml(item.name)}</td><td>${escapeHtml(item.value)}</td><td>${escapeHtml(item.range || "not printed")}</td><td>${escapeHtml(item.label)}</td></tr>`).join("")}</table>` : rows ? `<h2>Values detected in the report</h2><table><tr><th>Test</th><th>Value</th><th>FollowThrough Health note</th></tr>${rows}</table>` : ""}
 ${analysis.scan ? `<h2>Imaging report (${escapeHtml(analysis.scan.en.modality || "imaging")}), explained from the radiologist's text only</h2>${analysis.scan.en.followUps.length ? `<p>Lines the patient would like to discuss:</p><ul>${analysis.scan.en.followUps.map((item) => `<li>“${escapeHtml(item.sentence)}”</li>`).join("")}</ul>` : "<p>No follow-up lines were flagged in the report text.</p>"}` : ""}
 ${view.tests.length ? "" : `<h2>Discussion points</h2><ul>${findings}</ul>`}
-${analysis._changes?.rows?.length ? `<h2>Changes since the previous report (${escapeHtml(analysis._changes.since)})</h2><ul>${analysis._changes.rows.map((r) => `<li>${escapeHtml(r.name)}: ${escapeHtml(String(r.before))} → ${escapeHtml(String(r.now))} ${escapeHtml(r.unit)} (${escapeHtml(changeLabel(r, CHANGE_TEXT.en))})</li>`).join("")}</ul>` : ""}
+${analysis._changes?.rows?.length ? `<h2>Changes since the previous report (${escapeHtml(analysis._changes.since)})</h2><ul>${analysis._changes.rows.map((r) => `<li>${escapeHtml(r.name)}: ${escapeHtml(changeValues(r))} (${escapeHtml(changeLabel(r, CHANGE_TEXT.en))})</li>`).join("")}</ul>` : ""}
 ${ocrReviewed.length ? `<h2>Numbers read from a photo and checked by the patient</h2><ul>${ocrReviewed.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>` : ""}
 ${buildHealthHistoryBriefSection(person)}
 <h2>Patient questions</h2><ol>${questions}</ol>
@@ -8598,7 +8873,7 @@ function buildSharePacketPdf(analysis, person = "Me") {
   }
   if (analysis._changes?.rows?.length) {
     blocks.push({ type: "heading", text: `Changes since the previous report (${analysis._changes.since})` });
-    blocks.push({ type: "list", items: analysis._changes.rows.map((r) => `${r.name}: ${r.before} -> ${r.now} ${r.unit} (${changeLabel(r, CHANGE_TEXT.en)})`) });
+    blocks.push({ type: "list", items: analysis._changes.rows.map((r) => `${r.name}: ${changeValues(r, "->")} (${changeLabel(r, CHANGE_TEXT.en)})`) });
   }
   if (ocrReviewed.length) {
     blocks.push({ type: "heading", text: "Numbers read from a photo and checked by the patient" }, { type: "list", items: ocrReviewed });

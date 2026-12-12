@@ -18,6 +18,42 @@ const CASES = [
     [[/^Platelets/, "1250 x10^3/uL", "150-400", "above"], [/^White blood cells/, "12.3 x10^3/uL", "4.0-11.0", "above"]]],
   ["a previous-result column is not the result", "Sample Lab\nTest Result Previous Range\nCreatinine 1.4 1.1 0.6-1.3 mg/dL",
     [[/^Creatinine/, "1.4 mg/dL", "0.6-1.3", "above"]]],
+  // Added 2 Dec 2026 from a probe of common printout layouts; all read correctly on the first try.
+  ["tab-separated columns with a flag column", "TEST\tRESULT\tFLAG\tUNITS\tREFERENCE\nSodium\t131\tL\tmmol/L\t136-145\nPotassium\t5.6\tH\tmmol/L\t3.5-5.1",
+    [[/^Sodium/, "131 mmol/L", "136-145", "below"], [/^Potassium/, "5.6 mmol/L", "3.5-5.1", "above"]]],
+  ["a page break with a repeated header and a patient line", "Test Name Result Units Reference Range\nHemoglobin 10.9 g/dL 13.0 - 17.0 Low\nPage 1 of 2\nPatient: Jane Example DOB 01/02/1960\nTest Name Result Units Reference Range\nPlatelets 455 x10^3/uL 150 - 400 High",
+    [[/^Hemoglobin/, "10.9 g/dL", "13.0 - 17.0", "below"], [/^Platelets/, "455 x10^3/uL", "150 - 400", "above"]]],
+  ["range and flag written as labels", "Sample Lab\nGlucose: 102 mg/dL (Ref: 70-99) Flag: H",
+    [[/^Glucose/, "102 mg/dL", "70-99", "above"]]],
+  ["dotted leaders", "Sample Lab\nHemoglobin A1c..........7.1 %.........(4.0-5.6)",
+    [[/^A1C/, "7.1 %", "4.0-5.6", "above"]]],
+  ["a range in square brackets", "Sample Lab\nTSH 3.2 uIU/mL [0.4 - 4.0]",
+    [[/^TSH/, "3.2 uIU/mL", "0.4 - 4.0", "within"]]],
+  ["SI units for creatinine", "Sample Lab\nCreatinine 88 umol/L 62-106\neGFR 85 mL/min/1.73m2 >59",
+    [[/^Creatinine/, "88 umol/L", "62-106", "within"], [/^eGFR/, "85 mL/min/1.73m2", ">59", "within"]]],
+  // 5 Dec 2026: an ordinal in the test name was read as the result (TSH 0.03 shown as 3).
+  ["an ordinal in the test name", "Sample Lab\nTSH, 3rd gen 0.03 mIU/L 0.40-4.50 L",
+    [[/^TSH/, "0.03 mIU/L", "0.40-4.50", "below"]]],
+  ["units and range in brackets", "Sample Lab\nHemoglobin 13.1 (g/dL) [12.0-15.5]",
+    [[/^Hemoglobin/, "13.1 g/dL", "12.0-15.5", "within"]]],
+  ["the flag before a bracketed range", "Sample Lab\nPotassium 6.2 H (3.5-5.1) mmol/L",
+    [[/^Potassium/, "6.2 mmol/L", "3.5-5.1", "above"]]],
+  ["two tests side by side", "Sample Lab\nSodium 141 mmol/L 136-145      Potassium 6.2 mmol/L 3.5-5.1 H",
+    [[/^Sodium/, "141 mmol/L", "136-145", "within"], [/^Potassium/, "6.2 mmol/L", "3.5-5.1", "above"]]],
+  // 6 Dec 2026: a timing note after the name was read as the result (glucose 210 shown as 1).
+  ["a timing note after the test name", "Sample Lab\nGlucose 1 hour post 210 mg/dL <140\nSodium 2 hr 128 mmol/L 135-145",
+    [[/^Glucose/, "210 mg/dL", "<140", "above"], [/^Sodium/, "128 mmol/L", "135-145", "below"]]],
+  ["a high flag is not a time", "Sample Lab\nBUN 32 H mg/dL 7-25",
+    [[/^BUN/, "32 mg/dL", "7-25", "above"]]],
+  // 8 Dec 2026: a qualifier line between the name and the value lost the result.
+  ["a qualifier line between the name and the value", "Sample Lab\nGlucose\n  Fasting\n  245 mg/dL   70-99   H\nPatient Name\nJane Example\n01/02/1960\nSodium 140 mmol/L 135-145",
+    [[/^Glucose/, "245 mg/dL", "70-99", "above"], [/^Sodium/, "140 mmol/L", "135-145", "within"]]],
+  // 9 Dec 2026: the lab's range on the line below the result was missed (a general guide was used).
+  ["the range on the next line", "Sample Lab\nPotassium 6.4 mmol/L\nReference: 3.5-5.1\nHemoglobin 9.1 g/dL\n12.0-\n15.5\nCreatinine 2.1 mg/dL 0.6-\n1.2 H",
+    [[/^Potassium/, "6.4 mmol/L", "3.5-5.1", "above"], [/^Hemoglobin/, "9.1 g/dL", "12.0-15.5", "below"], [/^Creatinine/, "2.1 mg/dL", "0.6-1.2", "above"]]],
+  // A column heading is never a qualifier: names, then results, then ranges, must not pair "Potassium" with 140.
+  ["a column layout never pairs a name with the wrong number", "Sample Lab\nTest\nSodium\nPotassium\nResult\n140\n6.4\nRange\n135-145\n3.5-5.1",
+    [[/^Potassium/, null]]],
 ];
 
 let failed = 0;
@@ -29,10 +65,12 @@ for (const [name, text, expected] of CASES) {
   await page.goto(`${base}#report-title`, { waitUntil: "load" });
   await page.fill("#report-text", text);
   await page.click("#analyze-report");
-  await page.waitForSelector("#report-results .report-summary", { state: "attached", timeout: 15000 });
+  await page.waitForSelector("#report-results .v1-result-card", { state: "attached", timeout: 15000 });
+  await page.waitForTimeout(200);
   const rows = await page.evaluate(() => JSON.parse(localStorage.getItem("carewiseReports") || "[]")[0]?.results || []);
   const problems = expected.flatMap(([pattern, value, range, status]) => {
     const row = rows.find((r) => pattern.test(r.name));
+    if (value === null) return row ? [`${row.name}: read as ${row.value}, but this layout must not be read`] : [];
     if (!row) return [`${pattern} not read`];
     const got = `${row.value} [${row.range}] ${row.status}`;
     return got === `${value} [${range}] ${status}` ? [] : [`${row.name}: got ${got}, expected ${value} [${range}] ${status}`];
