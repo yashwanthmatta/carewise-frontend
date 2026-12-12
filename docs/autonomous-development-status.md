@@ -1,6 +1,6 @@
 # Development status (read this first on every run)
 
-Last verified run: 2026-12-11, daily run at 04:23 UTC.
+Last verified run: 2026-12-12, daily run at 04:23 UTC.
 
 ## Repository state
 
@@ -601,3 +601,17 @@ Six of these were added to `report-edge-formats.mjs` (now 11 cases, already in C
 - **Evidence:** `docs/evidence/2026-12-11-blank-result-before.png` and `-after.png`.
 
 **Next task:** owner decisions are unchanged. Engineering: probe a result on the line after "name, unit, range" to see if it can be read safely (today it is listed, not read); keep checking column-style tables.
+
+## Run on 12 Dec (daily, 04:23 UTC)
+
+**Open PRs:** backend #65 and frontend #181 are clean and green, with no comments or reviews. Mains are unchanged. The live smoke on 11 Dec (23:57) was red only because of the AI key (B1).
+
+**Fix: a result line whose test name is one letter ("K 6.4 mmol/L 3.5-5.1") is listed instead of silently dropped.**
+- **Found (probe of 18 short-name and flag layouts):** "K 6.4 mmol/L 3.5-5.1" (potassium at a level labs often treat as urgent) was neither read nor listed. With a normal sodium the page said "Your lab results are within the lab's ranges … Nothing urgent stands out". "K+", "Cr" and "Glu" were already listed; only one-letter names were missed.
+- **Fix:** the unknown-test notice ("One line on your report was not read") now also accepts a one-letter name. "K" is not read as potassium: one letter is not enough to be sure which test it is. No rule, threshold, urgency or wording changed; the pack is unchanged.
+- **Also probed and read correctly:** Hgb, Plt, "↑", "3.5 to 5.1", upper case, mEq/L, "A" flag, "(range) HIGH", troponin "<0.04", INR, calcium, magnesium, "Sodium (Na)".
+- **Decided not to do (from the 11 Dec next task):** reading a result printed on the line after "name, unit, range". In column-style tables a value-only line can belong to a different test, so joining it could put a wrong value on a test. It stays listed in the "could not be read" notice, which is safe.
+- **Tests:** `unread-lines.mjs` has 8 new checks (73 in total); 2 fail on the previous code. No notice on any of the 160 pack reports or the 10,000 stress reports; a planted line is caught (control). All 45 CI checks pass locally.
+- **Evidence:** `docs/evidence/2026-12-12-one-letter-name-before.png` and `-after.png`.
+
+**Next task:** owner decisions are unchanged (above all the headline that still says "within the lab's ranges" when a line was not read). Engineering: probe photo/OCR text of the same layouts (spacing and misread letters), since most real reports arrive as photos.

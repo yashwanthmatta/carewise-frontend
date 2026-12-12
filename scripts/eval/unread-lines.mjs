@@ -39,6 +39,15 @@ for (const line of ["Page 1 of 2", "Collected 2026-10-01 08:30", "Patient: Jane 
   check((await flagged(line)).length === 0, `a header or footer is not listed: "${line}"`);
 }
 
+// 12 Dec 2026: a one-letter name ("K" for potassium) is listed too. It is not read as potassium:
+// one letter is not enough to be sure which test it is.
+for (const line of ["K 6.4 mmol/L 3.5-5.1", "K: 6.4 mmol/L 3.5-5.1 H", "P 1.2 mg/dL 2.5-4.5 L"]) {
+  check((await flagged(line)).length === 1, `a result line with a one-letter name is listed: "${line}"`);
+}
+for (const line of ["A 1 of 2", "X 2026-10-01", "B 12", "Page 2 of 3", "K 6.4"]) {
+  check((await flagged(line)).length === 0, `a short line without a range or flag is not listed: "${line}"`);
+}
+
 // 7 Dec 2026: a known test printed with no result is listed in its own notice.
 const noResult = (text) => page.evaluate((t) => noResultLines(t), text);
 for (const line of ["Potassium PENDING mmol/L 3.5-5.1", "Potassium N/A mmol/L 3.5-5.1", "Glucose Hemolyzed, unable to report 70-99", "Platelets see note 150-450", "TSH to follow"]) {

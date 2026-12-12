@@ -6647,7 +6647,8 @@ const KNOWN_NAME_PATTERNS = () => (knownNamePatterns ||= COMPILED_GLOBAL.map((pa
 // or a high/low/critical word) on a test FollowThrough Health does not know, for example a Spanish
 // printout: "Potasio 6,9 mmol/L 3,5-5,1 CRITICO" next to a normal TSH read "within the lab's ranges".
 // Dates ("2026-10-01") and page numbers are not ranges, so headers and footers are not listed.
-const UNREAD_RESULT_LINE = /^[A-Za-zÀ-ÿ][^\d\n]{1,40}?[\s:]\s*[<>]?\d+(?:[.,]\d+)?\b(?=.*(?:(?<![\d.,/-])\d+(?:[.,]\d+)?\s*[-–]\s*\d+(?:[.,]\d+)?(?![\d.,/]|\s*[-–]\s*\d)|[<>]\s*\d|(?<![a-z])(?:high|low|alto|alta|bajo|baja|critical|cr[ií]tico|cr[ií]tica|anormal|abnormal|[HL]{1,2}\*?)(?![a-z])))/i;
+// 12 Dec 2026: a one-letter name counts too ("K 6.4 mmol/L 3.5-5.1" was neither read nor listed).
+const UNREAD_RESULT_LINE = /^[A-Za-zÀ-ÿ][^\d\n]{0,40}?[\s:]\s*[<>]?\d+(?:[.,]\d+)?\b(?=.*(?:(?<![\d.,/-])\d+(?:[.,]\d+)?\s*[-–]\s*\d+(?:[.,]\d+)?(?![\d.,/]|\s*[-–]\s*\d)|[<>]\s*\d|(?<![a-z])(?:high|low|alto|alta|bajo|baja|critical|cr[ií]tico|cr[ií]tica|anormal|abnormal|[HL]{1,2}\*?)(?![a-z])))/i;
 // 7 Dec 2026: a test FollowThrough Health knows, printed with no result ("Potassium PENDING", "N/A",
 // "unable to report"), is listed too, so a report with a pending potassium never reads as complete.
 // Only when no number stands between the test's name and the no-result word.
