@@ -1,6 +1,6 @@
 # Development status (read this first on every run)
 
-Last verified run: 2026-12-12, daily run at 04:23 UTC.
+Last verified run: 2026-12-13, daily run at 04:23 UTC.
 
 ## Repository state
 
@@ -615,3 +615,21 @@ Six of these were added to `report-edge-formats.mjs` (now 11 cases, already in C
 - **Evidence:** `docs/evidence/2026-12-12-one-letter-name-before.png` and `-after.png`.
 
 **Next task:** owner decisions are unchanged (above all the headline that still says "within the lab's ranges" when a line was not read). Engineering: probe photo/OCR text of the same layouts (spacing and misread letters), since most real reports arrive as photos.
+
+## Run on 13 Dec (daily, 04:23 UTC)
+
+**Open PRs:** backend #65 and frontend #181 are clean and green, with no comments or reviews. Mains are unchanged. The live smoke on 12 Dec (22:46) was red only because of the AI key (B1).
+
+**Fix (photo text): a letter misread for a digit is never read as a value or range.**
+- **Found (probe of 19 photo-style layouts, through the same number check and reader the page uses):**
+  - "Glucose 45O mg/dL 70-99" (letter O for zero) was read as **45, low and urgent**; the report says 450, high.
+  - "Creatinine 3.2 mg/dL O.6-1.2" took the range as 6-1.2 and said 3.2 was **far below** it; it is far above.
+  - "Hemoglobin 6.9 g/dL l2.0-15.5" (letter l for one) took the range as 2.0-15.5 and labelled 6.9 **"In range"**.
+  - "Potassium 6. 4" was read as 6; "3.5-5.l" gave a range of 3.5-5; "P0tassium" (zero for o) was dropped and the page said everything was in range.
+- **Fix:** such lines are not read. They are quoted in the 10 Dec "could not be read" notice ("P0tassium" in the unknown-line notice). Ordinary units and words ("mmol", "IU", "mL/min/1.73m2", "x10^3/uL") are not affected. Read rate on the 10,000 stress reports is unchanged (100%). No rule, threshold, urgency or wording changed; the pack is unchanged.
+- **Read correctly already:** "mmo1/L", long dashes, "|" table borders, decimal commas, glued units and flags, dot leaders, "35-51" (asked about by the existing photo check).
+- **Note:** the quoted line uses a code font in which a capital O looks much like a zero; the text itself is exactly as printed.
+- **Tests:** `unread-lines.mjs` has 18 new checks (91 in total); 11 fail on the previous code, including that 7 ordinary lines are still read. No notice on the 160 pack reports or the 10,000 stress reports; a planted line is caught (control). All 45 CI checks pass locally.
+- **Evidence:** `docs/evidence/2026-12-13-photo-misread-before.png` (glucose shown as 45, low) and `-after.png`.
+
+**Next task:** owner decisions are unchanged. Engineering: show the quoted line in a font where O and 0 look different, and keep probing photo text (split names like "Potas sium" are listed as unknown, not read).

@@ -4,7 +4,7 @@
 // know that print "Reactive", "Positive", "Detected" or "Abnormal" are now shown word for word above
 // the summary, and so (3 Dec) are result-shaped lines on unknown tests, such as a Spanish printout,
 // and (10 Dec) result-shaped lines on known tests that still could not be read, and (11 Dec) known
-// tests printed with a range but no result that is read.
+// tests printed with a range but no result that is read, and (13 Dec) photo misreads such as "45O".
 // Nothing is interpreted, scored or counted. Synthetic reports only.
 // Usage: serve the site on :4173, then node scripts/eval/unread-lines.mjs
 import fs from "node:fs";
@@ -74,6 +74,20 @@ for (const text of ["Sodium 140 mmol/L 136-145\nPotassium mmol/L 3.5-5.1", "Sodi
 }
 for (const text of ["Sodium 140 mmol/L 136-145\nPotassium 4.1 mmol/L\nReference ranges: Sodium 136-145, Potassium 3.5-5.1", "Potassium 4.1 mmol/L\nPotassium (serum) reference interval 3.5-5.1 mmol/L", "Potassium PENDING mmol/L 3.5-5.1", "Sodium 140 mmol/L 136-145\nPotassium mmol/L\n6.4 3.5-5.1", "Test\nSodium\nPotassium\nResult\n140\n6.4\nRange\n136-145\n3.5-5.1"]) {
   check((await known(text)).length === 0, `not listed (read elsewhere, no-result word, or no range on the line): "${text.replace(/\n/g, " / ")}"`);
+}
+
+// 13 Dec 2026 (photo text): a letter misread for a digit is never read as a value or range. Before,
+// "Glucose 45O" read as 45 (low; the report says 450, high), "Creatinine 3.2 … O.6-1.2" as far below
+// a range of 6-1.2, and "Hemoglobin 6.9 … l2.0-15.5" as in range. Each line is quoted instead.
+const panel = (text) => page.evaluate((t) => readLabPanel(t).map((r) => `${r.key}=${r.value}`), text);
+for (const [line, key] of [["Glucose 45O mg/dL 70-99", "glucose"], ["Creatinine 3.2 mg/dL O.6-1.2", "creatinine"], ["Hemoglobin 6.9 g/dL l2.0-15.5", "hemoglobin"], ["Potassium 6.4 mmol/L 3.5-5.l", "potassium"], ["Potassium 6. 4 mmol/L 3.5-5.1", "potassium"]]) {
+  const read = await panel(`Sodium 140 mmol/L 136-145\n${line}`);
+  check(!read.some((r) => r.startsWith(`${key}=`)), `a photo misread is not read: "${line}" (${read.join(", ")})`);
+  check((await known(`Sodium 140 mmol/L 136-145\n${line}`)).length === 1, `and it is listed: "${line}"`);
+}
+check((await flagged("P0tassium 6.4 mmol/L 3.5-5.1")).length === 1, "a name with a misread digit (\"P0tassium\") is listed");
+for (const line of ["Potassium 6.4 mmo1/L 3.5-5.1", "Potassium 6.4 mmol/L 3.5 - 5.1", "WBC 12.5 x10^3/uL 4.0-11.0", "TSH 2.1 uIU/mL 0.4-4.0", "Glucose 98 mg/dL 70-99 Collected 12/01/2026", "Vitamin B12 450 pg/mL 200-900", "eGFR 85 mL/min/1.73m2 >60"]) {
+  check((await panel(line)).length === 1, `an ordinary line is still read: "${line}"`);
 }
 
 // No false alarms on the clinician pack's synthetic reports, which are all read by the usual rules.

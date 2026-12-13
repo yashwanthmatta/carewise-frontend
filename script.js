@@ -260,6 +260,9 @@ const UNIT_PATTERN = /(?:x\s?10\^?E?\d+\s?\/\s?[uµμ]?l|10\^?\d+\s?\/\s?[uµμ]
 const RANGE_PATTERN = /(\d+(?:\.\d+)?)\s*(?:-|–|to)\s*(\d+(?:\.\d+)?)|(<=?|>=?|≤|≥)\s*(\d+(?:\.\d+)?)/;
 // Dates ("2025-03-01", "03/01/2025", "01.03.2025", never a range like "8.6-10.3") are blanked out before a range is looked for, so a date is
 // never read as the lab's range.
+// A letter photo readers often put in place of a digit (O for 0, l or I for 1, S for 5, | for 1),
+// touching a digit: "45O", "O.6", "l2.0", "5.l". Letters inside words and units ("mmol", "IU") are not.
+const OCR_GLUED_LETTER = /(?<![A-Za-z])[OoIl|](?=[.,]?\d)|(?<=\d[.,]?)[OoIlS|](?![A-Za-z])/;
 const DATE_PATTERN = /\b\d{4}-\d{1,2}-\d{1,2}\b|\b\d{1,2}\/\d{1,2}\/\d{2,4}\b|\b\d{1,2}\.\d{1,2}\.\d{4}\b/g;
 const FLAG_PATTERN = /(?:^|[\s(])(HH|LL|H|L|High|Low|HIGH|LOW|Critical|CRITICAL|CRIT|Panic|PANIC|Abnormal|ABNORMAL)(?=[\s*)]|$)/;
 const COMPILED = LAB_TESTS.map((test) => ({ test, patterns: test.aliases.map((alias) => new RegExp(`\\b${alias}\\b`, "i")) }));
@@ -547,7 +550,10 @@ function readLabPanel(text) {
         // A number glued to letters ("S.9", "1O8") is a misread, not a result: read nothing
         // rather than a wrong value (an A1C of 9 %, or a glucose of 1 mg/dL).
         const numberAt = valueMatch.index + valueMatch[0].length - valueMatch[2].length;
-        if (/[A-Za-z][.,]?$/.test(rest.slice(Math.max(0, numberAt - 2), numberAt)) || /^[OoIlS|]\d/.test(rest.slice(numberAt + valueMatch[2].length)))
+        // 13 Dec 2026 (photo text): also a misread letter right after the number ("45O" for 450 was read as
+        // 45, low, when the report says 450, high) and a decimal split by a space ("6. 4" was read as 6).
+        const afterNumber = rest.slice(numberAt + valueMatch[2].length);
+        if (/[A-Za-z][.,]?$/.test(rest.slice(Math.max(0, numberAt - 2), numberAt)) || /^[OoIlS|](?:\d|(?![A-Za-z]))/.test(afterNumber) || /^\.\s+\d/.test(afterNumber))
             return;
         // A repeat counts only when it is a plain result with a unit or range, not a goal like "<100".
         if (repeat && valueMatch[1])
@@ -564,6 +570,10 @@ function readLabPanel(text) {
             after = after.slice(0, unitMatch.index) + " " + after.slice(unitMatch.index + unitMatch[0].length);
         const flag = after.match(FLAG_PATTERN)?.[1] ?? "";
         after = after.replace(DATE_PATTERN, " ");
+        // A misread letter touching a number of the range ("O.6-1.2" read as 6-1.2, "l2.0-15.5" read as
+        // 2.0-15.5) makes the range unsure, so nothing is read rather than a wrong in/out-of-range answer.
+        if (OCR_GLUED_LETTER.test(after))
+            return;
         const range = after.match(RANGE_PATTERN);
         if (repeat && !unit && !range)
             return;
@@ -6683,6 +6693,8 @@ function unreadKnownLines(text, panelResults = readLabPanel(text)) {
     const named = COMPILED.flatMap(({ test, patterns }) => patterns.map((pattern) => plain.match(pattern)).filter(Boolean).map((match) => ({ key: test.key, match })));
     if (!named.length) return false;
     const rest = plain.slice(Math.max(...named.map(({ match }) => match.index + match[0].length)));
+    // A photo misread touching a number ("Glucose 45O mg/dL 70-99") that is therefore not read (13 Dec 2026).
+    if (OCR_GLUED_LETTER.test(rest.replace(DATE_PATTERN, " ")) || /\d\.\s+\d/.test(rest)) return readLabPanel(line).length === 0;
     if (!rest.match(KNOWN_LINE_RANGE)) return false;
     const leftover = rest.replace(KNOWN_LINE_RANGE, " ").replace(DATE_PATTERN, " ");
     if (/(?<![\w.,/:-])\d+(?:\.\d+)?(?![\w.,/:])/.test(leftover)) return readLabPanel(line).length === 0;
@@ -6695,7 +6707,10 @@ function unreadKnownLines(text, panelResults = readLabPanel(text)) {
 
 function unreadFlaggedLines(text) {
   return String(text || "").split("\n").map((line) => line.trim()).filter((line) => {
-    if (!line || line.length > 160 || !(UNREAD_FLAG_WORD.test(line) || UNREAD_RESULT_LINE.test(line))) return false;
+    // A digit misread inside a word ("P0tassium") is looked at as letters, so the line's shape is seen;
+    // it is still quoted as printed and never read as a known test (13 Dec 2026).
+    const shape = line.replace(/(?<=[A-Za-z])[01](?=[A-Za-z])/g, "o");
+    if (!line || line.length > 160 || !(UNREAD_FLAG_WORD.test(shape) || UNREAD_RESULT_LINE.test(shape))) return false;
     // A test FollowThrough Health knows is read (or checked) by the usual rules, never listed here.
     // Own non-global copies: testing the shared global patterns would move their lastIndex.
     return !KNOWN_NAME_PATTERNS().some((pattern) => pattern.test(line));
