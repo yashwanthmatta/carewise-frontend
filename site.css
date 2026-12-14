@@ -928,4 +928,6 @@ body[data-active-workspace]:not([data-active-workspace="home-title"]) .topbar.si
 .report-unread ul { margin: 0 0 8px; padding: 0; list-style: none; }
 .report-unread code { display: block; margin: 4px 0; padding: 6px 8px; border-radius: 8px; background: rgba(255, 255, 255, 0.7); font-size: 0.92rem; white-space: pre-wrap; word-break: break-word; color: inherit; }
 .report-unread p { margin: 0; }
+.report-unread mark.report-misread { padding: 0 2px; border-radius: 3px; background: #fde68a; color: #7c2d12; font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; }
+.report-unread .report-misread-note { margin: 0 0 8px; font-size: 0.92rem; }
 @media print { .report-unread { break-inside: avoid; } }

@@ -148,6 +148,22 @@ state = await page.evaluate(() => {
 });
 check(/The result on one line could not be read/.test(state.text) && /Potassium 3\.5-5\.1 mmol\/L 6\.4 H/.test(state.text) && state.above, `a range-first potassium is quoted above the summary (${state.text.slice(0, 140)})`);
 
+// 14 Dec 2026: a letter where a digit is expected is highlighted, with one sentence saying why;
+// the quoted text stays exactly as printed.
+await explain("Sample Lab\nSodium 140 mmol/L 136-145\nGlucose 45O mg/dL 70-99\nP0tassium 6.4 mmol/L 3.5-5.1");
+state = await page.evaluate(() => ({
+  marks: [...document.querySelectorAll("#report-results .report-unread mark.report-misread")].map((m) => m.textContent),
+  quotes: [...document.querySelectorAll("#report-results .report-unread code")].map((c) => c.textContent),
+  notes: document.querySelectorAll("#report-results .report-misread-note").length,
+}));
+check(state.marks.includes("O") && state.marks.includes("0"), `the misread O in "45O" and the 0 in "P0tassium" are highlighted (${state.marks.join(",")})`);
+check(state.quotes.includes("Glucose 45O mg/dL 70-99") && state.quotes.includes("P0tassium 6.4 mmol/L 3.5-5.1"), `the quoted lines are unchanged (${state.quotes.join(" | ")})`);
+check(state.notes === 2, `each notice with a highlight says why (${state.notes})`);
+await explain("Sample Lab\nPotasio 6,9 mmol/L 3,5-5,1 CRITICO\nTSH 2.0 uIU/mL 0.4-4.0");
+check(!(await page.locator("#report-results .report-unread mark, #report-results .report-misread-note").count()), "no highlight or note on a line without a misread");
+const quote = await page.evaluate(() => quoteReportLine('Custom <b>x</b> 4O "q"'));
+check(quote.html === 'Custom &lt;b&gt;x&lt;/b&gt; 4<mark class="report-misread">O</mark> &quot;q&quot;' && quote.marked, `quoted pieces are escaped (${quote.html})`);
+
 await explain("Sample Lab\nPotassium 4.2 mmol/L 3.5-5.1");
 check(!(await page.locator("#report-results .report-unread").count()), "no notice on an ordinary report");
 

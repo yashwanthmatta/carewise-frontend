@@ -7273,10 +7273,34 @@ function renderNoResult(analysis) {
       </section>`;
 }
 
+// 14 Dec 2026: in a quoted line, a letter where a digit is expected ("45O", "O.6", "l2.0") or a zero
+// inside a word ("P0tassium") is highlighted, because in many fonts O and 0 look alike. Text is escaped
+// piece by piece, so the line is still shown exactly as printed.
+const QUOTE_MISREAD = new RegExp(`${OCR_GLUED_LETTER.source}|(?<=[A-Za-z])0(?=[A-Za-z])`, "g");
+function quoteReportLine(line) {
+  let html = "";
+  let last = 0;
+  let marked = false;
+  for (const match of String(line).matchAll(QUOTE_MISREAD)) {
+    html += escapeHtml(line.slice(last, match.index)) + `<mark class="report-misread">${escapeHtml(match[0])}</mark>`;
+    last = match.index + match[0].length;
+    marked = true;
+  }
+  return { html: html + escapeHtml(line.slice(last)), marked };
+}
+function misreadNote(quotes) {
+  if (!quotes.some((quote) => quote.marked)) return "";
+  const text = reportLanguage === "es"
+    ? "Las letras resaltadas pueden ser números mal leídos de una foto."
+    : "Highlighted letters may be numbers misread from a photo.";
+  return `<p class="report-misread-note">${escapeHtml(text)}</p>`;
+}
+
 // A test FollowThrough Health knows, printed in a layout it could not read (10 Dec 2026).
 function renderUnreadKnown(analysis) {
   const lines = analysis?.unreadKnown || [];
   if (!lines.length) return "";
+  const quotes = lines.map(quoteReportLine);
   const es = reportLanguage === "es";
   const title = es
     ? (lines.length === 1 ? "No se pudo leer el resultado de una línea" : `No se pudieron leer los resultados de ${lines.length} líneas`)
@@ -7287,7 +7311,8 @@ function renderUnreadKnown(analysis) {
   return `
       <section class="report-unread" role="note" aria-labelledby="report-unreadknown-title">
         <h3 id="report-unreadknown-title">${escapeHtml(title)}</h3>
-        <ul>${lines.map((line) => `<li><code>${escapeHtml(line)}</code></li>`).join("")}</ul>
+        <ul>${quotes.map((quote) => `<li><code>${quote.html}</code></li>`).join("")}</ul>
+        ${misreadNote(quotes)}
         <p>${escapeHtml(body)}</p>
       </section>`;
 }
@@ -7295,6 +7320,7 @@ function renderUnreadKnown(analysis) {
 function renderUnreadLines(analysis) {
   const lines = analysis?.unreadFlagged || [];
   if (!lines.length) return "";
+  const quotes = lines.map(quoteReportLine);
   const es = reportLanguage === "es";
   const title = es
     ? (lines.length === 1 ? "Una línea de su informe no se leyó" : `${lines.length} líneas de su informe no se leyeron`)
@@ -7305,7 +7331,8 @@ function renderUnreadLines(analysis) {
   return `
       <section class="report-unread" role="note" aria-labelledby="report-unread-title">
         <h3 id="report-unread-title">${escapeHtml(title)}</h3>
-        <ul>${lines.map((line) => `<li><code>${escapeHtml(line)}</code></li>`).join("")}</ul>
+        <ul>${quotes.map((quote) => `<li><code>${quote.html}</code></li>`).join("")}</ul>
+        ${misreadNote(quotes)}
         <p>${escapeHtml(body)}</p>
       </section>`;
 }

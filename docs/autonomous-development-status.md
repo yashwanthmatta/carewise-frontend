@@ -1,6 +1,6 @@
 # Development status (read this first on every run)
 
-Last verified run: 2026-12-13, daily run at 04:23 UTC.
+Last verified run: 2026-12-14, daily run at 04:23 UTC.
 
 ## Repository state
 
@@ -633,3 +633,15 @@ Six of these were added to `report-edge-formats.mjs` (now 11 cases, already in C
 - **Evidence:** `docs/evidence/2026-12-13-photo-misread-before.png` (glucose shown as 45, low) and `-after.png`.
 
 **Next task:** owner decisions are unchanged. Engineering: show the quoted line in a font where O and 0 look different, and keep probing photo text (split names like "Potas sium" are listed as unknown, not read).
+
+## Run on 14 Dec (daily, 04:23 UTC)
+
+**Open PRs:** backend #65 and frontend #181 are clean and green, with no comments or reviews. Mains are unchanged. The live smoke on 13 Dec (22:21) was red only because of the AI key (B1).
+
+**Fix: a letter misread for a digit is highlighted in the quoted line.**
+- **Problem (from 13 Dec):** the quoted line uses the device's default monospace font, where a capital O and a zero often look the same, so "Glucose 45O" appeared as "Glucose 450" and the person could not see why it was not read. Changing the font would not fix this on every device.
+- **Fix:** the suspicious characters ("45**O**", "**O**.6", "**l**2.0", "P**0**tassium") are highlighted and underlined, and one sentence is added only when a highlight is shown: "Highlighted letters may be numbers misread from a photo." (Spanish included). The text itself is unchanged and still escaped. No rule, threshold, urgency or existing wording changed; the pack is unchanged.
+- **Tests:** `unread-lines.mjs` has 5 new checks (96 in total): highlights, exact text, the note only when needed, and escaping. All 45 CI checks pass locally, including the accessibility scan.
+- **Evidence:** `docs/evidence/2026-12-14-misread-highlight-before.png` and `-after.png`.
+
+**Next task:** owner decisions are unchanged. Engineering: keep probing photo text (split names like "Potas sium" are listed as unknown, not read; a name split across two OCR lines).
