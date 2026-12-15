@@ -80,7 +80,7 @@ for (const text of ["Sodium 140 mmol/L 136-145\nPotassium 4.1 mmol/L\nReference 
 // "Glucose 45O" read as 45 (low; the report says 450, high), "Creatinine 3.2 … O.6-1.2" as far below
 // a range of 6-1.2, and "Hemoglobin 6.9 … l2.0-15.5" as in range. Each line is quoted instead.
 const panel = (text) => page.evaluate((t) => readLabPanel(t).map((r) => `${r.key}=${r.value}`), text);
-for (const [line, key] of [["Glucose 45O mg/dL 70-99", "glucose"], ["Creatinine 3.2 mg/dL O.6-1.2", "creatinine"], ["Hemoglobin 6.9 g/dL l2.0-15.5", "hemoglobin"], ["Potassium 6.4 mmol/L 3.5-5.l", "potassium"], ["Potassium 6. 4 mmol/L 3.5-5.1", "potassium"]]) {
+for (const [line, key] of [["Glucose 45O mg/dL 70-99", "glucose"], ["Creatinine 3.2 mg/dL O.6-1.2", "creatinine"], ["Hemoglobin 6.9 g/dL l2.0-15.5", "hemoglobin"], ["Potassium 6.4 mmol/L 3.5-5.l", "potassium"], ["Potassium 6. 4 mmol/L 3.5-5.1", "potassium"], ["Potassium 6 . 4 mmol/L 3.5-5.1", "potassium"]]) {
   const read = await panel(`Sodium 140 mmol/L 136-145\n${line}`);
   check(!read.some((r) => r.startsWith(`${key}=`)), `a photo misread is not read: "${line}" (${read.join(", ")})`);
   check((await known(`Sodium 140 mmol/L 136-145\n${line}`)).length === 1, `and it is listed: "${line}"`);

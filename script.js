@@ -553,7 +553,8 @@ function readLabPanel(text) {
         // 13 Dec 2026 (photo text): also a misread letter right after the number ("45O" for 450 was read as
         // 45, low, when the report says 450, high) and a decimal split by a space ("6. 4" was read as 6).
         const afterNumber = rest.slice(numberAt + valueMatch[2].length);
-        if (/[A-Za-z][.,]?$/.test(rest.slice(Math.max(0, numberAt - 2), numberAt)) || /^[OoIlS|](?:\d|(?![A-Za-z]))/.test(afterNumber) || /^\.\s+\d/.test(afterNumber))
+        // 15 Dec 2026: also "6 . 4" (a decimal point with spaces round it), which was read as 6.
+        if (/[A-Za-z][.,]?$/.test(rest.slice(Math.max(0, numberAt - 2), numberAt)) || /^[OoIlS|](?:\d|(?![A-Za-z]))/.test(afterNumber) || /^\s*\.\s*\d/.test(afterNumber))
             return;
         // A repeat counts only when it is a plain result with a unit or range, not a goal like "<100".
         if (repeat && valueMatch[1])
@@ -4992,7 +4993,12 @@ function checkOcrColumn(line) {
   // far outside the printed range but the value joined to the next digits is near it, ask. Never assumed.
   if (/^\d+$/.test(token)) {
     const split = line.match(new RegExp(`(?<![\\d.,])${token}\\s(\\d{1,3}(?:\\.\\d+)?)(?![\\d.,])`));
-    if (split && near(Number(`${token}${split[1]}`))) return { key: row.key, name, read: token, value: token, other: `${token}${split[1]}` };
+    // 15 Dec 2026: also when the value alone is outside what is physically possible and the joined value is
+    // not ("Glucose 4 50 mg/dL 70-99" was read as 4, low, when the report says 450, high).
+    const possible = OCR_SANITY[row.key]?.[0];
+    const joined = split ? Number(`${token}${split[1]}`) : NaN;
+    const impossibleAlone = possible && (row.value < possible[0] || row.value > possible[1]) && joined >= possible[0] && joined <= possible[1];
+    if (split && (near(joined) || impossibleAlone)) return { key: row.key, name, read: token, value: token, other: `${token}${split[1]}` };
   }
   if (!/^\d+(?:\.\d)?$/.test(token)) return null;
   const rangeDecimals = /\./.test(row.rangeText);
@@ -6694,7 +6700,7 @@ function unreadKnownLines(text, panelResults = readLabPanel(text)) {
     if (!named.length) return false;
     const rest = plain.slice(Math.max(...named.map(({ match }) => match.index + match[0].length)));
     // A photo misread touching a number ("Glucose 45O mg/dL 70-99") that is therefore not read (13 Dec 2026).
-    if (OCR_GLUED_LETTER.test(rest.replace(DATE_PATTERN, " ")) || /\d\.\s+\d/.test(rest)) return readLabPanel(line).length === 0;
+    if (OCR_GLUED_LETTER.test(rest.replace(DATE_PATTERN, " ")) || /\d\s*\.\s+\d|\d\s+\.\s*\d/.test(rest)) return readLabPanel(line).length === 0;
     if (!rest.match(KNOWN_LINE_RANGE)) return false;
     const leftover = rest.replace(KNOWN_LINE_RANGE, " ").replace(DATE_PATTERN, " ");
     if (/(?<![\w.,/:-])\d+(?:\.\d+)?(?![\w.,/:])/.test(leftover)) return readLabPanel(line).length === 0;
@@ -8447,6 +8453,9 @@ function buildReportView(analysis, language = "en", plan = null, unsure = [], fr
     .map((group) => TEST_GROUPS[group]?.[lang] || cards.find((item) => item.key === group)?.plainName || group);
   const groupText = listWords(groupNames, lang);
   const criticalNames = listWords(critical.map((item) => item.plainName), lang);
+  // 15 Dec 2026: an urgent result still waiting for "Check this number" is named too. Before, with only
+  // such a result ("Glucose 4 50" from a photo), the step fell back to "blood pressure", which was not on the report.
+  const checkNames = listWords(cards.filter((item) => item.tone === "check").map((item) => item.plainName), lang);
   const goalNames = listWords(goals.map((item) => item.plainName), lang);
   const bpSentence = bpKnown ? (bpHigh ? t.bpMention(String(bpValue?.value), home) : "") : "";
 
@@ -8499,7 +8508,7 @@ function buildReportView(analysis, language = "en", plan = null, unsure = [], fr
     : has("vitaminD", ["below", "target_below"]) ? "vitd" : "veg";
   const discussText = [...(groupNames.length ? groupNames : goals.map((item) => item.plainName)), ...(bpHigh ? [TEST_GROUPS.bp[lang]] : [])];
   const steps = [
-    emergency ? { title: t.stepEmergency, body: t.emergencyNext } : urgent ? { title: t.stepDoctorToday, body: t.stepDoctorTodayBody(criticalNames || groupText || TEST_GROUPS.bp[lang]) }
+    emergency ? { title: t.stepEmergency, body: t.emergencyNext } : urgent ? { title: t.stepDoctorToday, body: t.stepDoctorTodayBody(criticalNames || groupText || checkNames || TEST_GROUPS.bp[lang]) }
       : discussText.length ? { title: t.stepDoctor, body: t.stepDoctorBody(listWords(discussText, lang)) }
       : { title: t.stepCheckup, body: t.stepCheckupBody },
     urgent ? { title: t.stepHold, body: t.stepHoldBody } : { title: t.stepWalk, body: t.stepWalkBody },

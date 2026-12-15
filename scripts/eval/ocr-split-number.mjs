@@ -19,6 +19,12 @@ let got = await asks("Sample Lab\nHemoglobin 1 3.5 g/dL 12.0-15.5");
 check(got.length === 1 && /1 or 13\.5/.test(got[0]), `"Hemoglobin 1 3.5" asks 1 or 13.5 (${got.join("; ")})`);
 got = await asks("Sample Lab\nSodium 1 38 mmol/L 135-145");
 check(got.length === 1 && /1 or 138/.test(got[0]), `"Sodium 1 38" asks 1 or 138 (${got.join("; ")})`);
+// 15 Dec 2026: also when the value alone is impossible and the joined value is possible, even if the
+// joined value is far from the range ("Glucose 4 50" was read as 4, low; the report says 450, high).
+got = await asks("Sample Lab\nGlucose 4 50 mg/dL 70-99");
+check(got.length === 1 && /4 or 450/.test(got[0]), `"Glucose 4 50" asks 4 or 450 (${got.join("; ")})`);
+got = await asks("Sample Lab\nSed Rate 1 1 03/2026 mm/hr 0-30\nGlucose 98 102 mg/dL 70-99");
+check(got.length === 0, `a result next to an earlier result is not asked about (${got.join("; ") || "none"})`);
 const others = (text) => page.evaluate((t) => checkOcrNumbers(t).checks.map((c) => String(c.other || "")), text);
 for (const [line, joined] of [["Glucose 98 mg/dL 70-99", ""], ["Platelets 12 x10^3/uL 150-450", ""], ["Hemoglobin 6.2 g/dL 12.0-15.5", ""], ["White blood cells 2 4.0-11.0", "24.0"], ["Potassium 7 3.5-5.1", "73.5"]]) {
   const list = await others(`Sample Lab\n${line}`);
@@ -30,6 +36,9 @@ await page.evaluate((text) => showOcrResult(text, "photo"), "Sample Lab\nHemoglo
 await page.waitForSelector("#report-results .report-summary");
 const before = (await page.innerText("#report-results")).replace(/\s+/g, " ");
 check(/Check this number/.test(before), "the split hemoglobin is marked \"Check this number\"");
+// 15 Dec 2026: the "contact your doctor" step names the test being checked, not "blood pressure".
+const step = before.match(/needs prompt attention: ([^.]*)\./)?.[1] || "";
+check(/Hemoglobin/i.test(step) && !/blood pressure/i.test(before), `the next step names hemoglobin, not blood pressure ("${step}")`);
 check(await page.locator('#ocr-checks [data-ocr-choice="13.5"]').count() === 1, "13.5 is offered as a choice");
 await page.click('#ocr-checks [data-ocr-choice="13.5"]');
 await page.waitForTimeout(400);

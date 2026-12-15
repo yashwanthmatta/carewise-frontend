@@ -1,6 +1,6 @@
 # Development status (read this first on every run)
 
-Last verified run: 2026-12-14, daily run at 04:23 UTC.
+Last verified run: 2026-12-15, daily run at 04:23 UTC.
 
 ## Repository state
 
@@ -645,3 +645,19 @@ Six of these were added to `report-edge-formats.mjs` (now 11 cases, already in C
 - **Evidence:** `docs/evidence/2026-12-14-misread-highlight-before.png` and `-after.png`.
 
 **Next task:** owner decisions are unchanged. Engineering: keep probing photo text (split names like "Potas sium" are listed as unknown, not read; a name split across two OCR lines).
+
+## Run on 15 Dec (daily, 04:23 UTC)
+
+**Open PRs:** backend #65 and frontend #181 are clean and green, with no comments or reviews. Mains are unchanged. The live smoke on 13 Dec (22:21) was red only because of the AI key (B1). GitHub's scheduled live checks are enabled but had not run for 17–26 hours at 00:38 today.
+
+**Fixes (photo text, probe of 15 split-name and split-number layouts):**
+1. **"Glucose 4 50 mg/dL 70-99"** (450 split by a stray space) was read as **4, low and urgent**; the report says 450, high. The 4 Dec split-number question only fired when the joined number was near the printed range. It now also fires when the number alone is outside what is physically possible and the joined one is not, so the photo flow asks "Check this number: 4 or 450?". Nothing is assumed.
+2. **"Potassium 6 . 4"** was read as 6. It is now not read and is quoted in the "could not be read" notice (like "6. 4" since 13 Dec).
+3. **Found while checking (on this branch since 4 Dec, never on main or live):** while an urgent number waited for "Check this number", the "Contact your doctor today" step said "needs prompt attention: **blood pressure**", which was not on the report. It now names the test being checked (e.g. hemoglobin, glucose). A real blood pressure still says blood pressure.
+- **Tried and dropped:** refusing to read every number split by a space. It broke LabCorp layouts that print the current result, the previous result and its date ("Sed Rate 1 1 03/2026"), changed one clinical-pack case and dropped the hard stress read rate to 99.54%, so it was reverted before commit.
+- **Still open:** "Glucose 45 0" (45 is possible, so it is read as 45 and not asked); a test name followed by a blank line and then its result is dropped silently. Names split across lines or by spaces ("Potas-" / "sium", "Gluc ose") are listed as unknown, never read wrongly.
+- No rule, threshold, urgency or existing wording changed; the pack is unchanged; stress read rate 100% on both sets.
+- **Tests:** `ocr-split-number.mjs` +3 checks, `unread-lines.mjs` +2 (98 in total). The new ones fail on the previous code. All 45 CI checks pass locally.
+- **Evidence:** `docs/evidence/2026-12-15-split-number-before.png` (glucose shown as 4 with no question) and `-after.png` ("Check this number").
+
+**Next task:** owner decisions are unchanged. Engineering: list a known test name followed by a blank line and a result line; look at "45 0"-style splits against LabCorp layouts.
