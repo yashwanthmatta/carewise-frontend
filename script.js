@@ -6691,9 +6691,34 @@ const KNOWN_LINE_RANGE = /(?<![\d.,/-])\d+(?:\.\d+)?\s*[-–]\s*\d+(?:\.\d+)?(?!
 // 3.5-5.1"), or with its result on a later line the reader does not join, when that test was not
 // read anywhere on the report. Before, potassium was dropped and the page said "within the lab's ranges".
 const UNIT_ANYWHERE = new RegExp(UNIT_PATTERN.source, "gi");
+// 16 Dec 2026: a known test's name on its own line, then a blank line, then a line that starts with a
+// result and has a range ("Potassium" / "" / "6.4 mmol/L 3.5-5.1") was dropped silently. When that test
+// was not read anywhere on the report, both lines are listed as printed. Nothing is read from them.
+// One short label line ("Fasting") may sit between them. A repeat of a test already read is listed
+// unless it shows the same value, so a second, different potassium is never dropped.
+function namedAcrossBlankLines(lines, panelResults) {
+  const found = [];
+  lines.forEach((line, i) => {
+    if (!line || line.length > 60 || /\d/.test(line) || lines[i + 1] !== "") return;
+    const plain = normalizeReportText(line);
+    const named = COMPILED.flatMap(({ test, patterns }) => patterns.some((pattern) => pattern.test(plain)) ? [test.key] : []);
+    if (!named.length) return;
+    let j = i + 1;
+    while (j < lines.length && lines[j] === "" && j - i <= 3) j += 1;
+    const label = lines[j] && !/\d/.test(lines[j]) && lines[j].length <= 20 && lines[j + 1] && /^[<>]?\d/.test(lines[j + 1]) ? lines[j] : null;
+    const next = label ? lines[j + 1] : lines[j] || "";
+    if (!/^[<>]?\d/.test(next) || !normalizeReportText(next).match(KNOWN_LINE_RANGE)) return;
+    const value = Number(normalizeReportText(next).match(/^[<>]?(\d+(?:\.\d+)?)/)[1]);
+    if (panelResults.some((item) => named.includes(item.key) && item.value === value)) return;
+    found.push(line, ...(label ? [label] : []), next);
+  });
+  return found;
+}
 function unreadKnownLines(text, panelResults = readLabPanel(text)) {
   const read = new Set(panelResults.map((item) => item.key));
-  return String(text || "").split("\n").map((line) => line.trim()).filter((line) => {
+  const allLines = String(text || "").split("\n").map((line) => line.trim());
+  const acrossBlank = namedAcrossBlankLines(allLines, panelResults);
+  return [...new Set([...allLines.filter((line) => {
     if (!line || line.length > 160) return false;
     const plain = normalizeReportText(line);
     const named = COMPILED.flatMap(({ test, patterns }) => patterns.map((pattern) => plain.match(pattern)).filter(Boolean).map((match) => ({ key: test.key, match })));
@@ -6708,7 +6733,7 @@ function unreadKnownLines(text, panelResults = readLabPanel(text)) {
     // and the line is not one of the no-result words, which have their own notice.
     if (/\d/.test(leftover.replace(UNIT_ANYWHERE, " ")) || NO_RESULT_WORD.test(line)) return false;
     return named.every(({ key }) => !read.has(key));
-  }).slice(0, 5);
+  }), ...acrossBlank])].slice(0, 5);
 }
 
 function unreadFlaggedLines(text) {

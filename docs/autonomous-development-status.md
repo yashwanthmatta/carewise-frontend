@@ -1,6 +1,6 @@
 # Development status (read this first on every run)
 
-Last verified run: 2026-12-15, daily run at 04:23 UTC.
+Last verified run: 2026-12-16, daily run at 04:23 UTC.
 
 ## Repository state
 
@@ -661,3 +661,16 @@ Six of these were added to `report-edge-formats.mjs` (now 11 cases, already in C
 - **Evidence:** `docs/evidence/2026-12-15-split-number-before.png` (glucose shown as 4 with no question) and `-after.png` ("Check this number").
 
 **Next task:** owner decisions are unchanged. Engineering: list a known test name followed by a blank line and a result line; look at "45 0"-style splits against LabCorp layouts.
+
+## Run on 16 Dec (daily, 04:23 UTC)
+
+**Open PRs:** backend #65 and frontend #181 are clean and green, with no comments or reviews. Mains are unchanged. The live smoke on 15 Dec (02:52) was red only because of the AI key (B1). GitHub's live checks then did not run for about 20–22 hours (00:38 today).
+
+**Fix: a known test's name, a blank line, then its result was dropped silently.**
+- **Before:** "Potassium" / (blank) / "6.4 mmol/L 3.5-5.1" read nothing for potassium; with a normal sodium the page said "within the lab's ranges … Nothing urgent stands out". The same happened with a short label in between ("Glucose" / blank / "Fasting" / "245 mg/dL 70-99"), and when an earlier, normal potassium had been read (the second, different potassium vanished).
+- **Now:** the lines are quoted in the "could not be read" notice. Nothing is read from them. A repeat with the same value as one already read is not listed. Column-style tables (names, then results, then ranges) are not listed, and a line after the name with no leading result is not listed.
+- No rule, threshold, urgency or wording changed; the pack is unchanged; stress read rate 100% on both sets.
+- **Tests:** `unread-lines.mjs` has 7 new checks (105 in total); the 3 "listed" ones fail on the previous code. No notice on the 160 pack reports or the 10,000 stress reports; a planted case is caught (control). All 45 CI checks pass locally.
+- **Evidence:** `docs/evidence/2026-12-16-blank-line-before.png` and `-after.png`.
+
+**Next task:** owner decisions are unchanged (the headline still says "within the lab's ranges" when a line was not read, as the screenshot shows). Engineering: "Glucose 45 0"-style splits where both parts are possible; keep checking every change against LabCorp and column layouts.

@@ -90,6 +90,21 @@ for (const line of ["Potassium 6.4 mmo1/L 3.5-5.1", "Potassium 6.4 mmol/L 3.5 - 
   check((await panel(line)).length === 1, `an ordinary line is still read: "${line}"`);
 }
 
+// 16 Dec 2026: a known test's name, a blank line, then its result line was dropped silently. Both lines
+// are listed (with a short label such as "Fasting" between them), unless the same value was read.
+const na = "Sodium 140 mmol/L 136-145\n";
+for (const [text, want] of [
+  [`${na}Potassium\n\n6.4 mmol/L 3.5-5.1`, ["Potassium", "6.4 mmol/L 3.5-5.1"]],
+  [`${na}Glucose\n\nFasting\n245 mg/dL 70-99`, ["Glucose", "Fasting", "245 mg/dL 70-99"]],
+  [`${na}Potassium 4.1 mmol/L 3.5-5.1\nPotassium\n\n6.4 mmol/L 3.5-5.1`, ["Potassium", "6.4 mmol/L 3.5-5.1"]],
+]) {
+  const got = await known(text);
+  check(want.every((line) => got.includes(line)), `listed across a blank line: "${text.replace(/\n/g, " / ")}" (${got.join(" | ")})`);
+}
+for (const text of [`${na}Potassium 4.1 mmol/L 3.5-5.1\nPotassium\n\n4.1 mmol/L 3.5-5.1`, "Test\nSodium\nPotassium\n\nResult\n140\n6.4\n\nRange\n136-145\n3.5-5.1", "Sodium\n\n140", `${na}Potassium\n\nComment: repeat 3.5-5.1`]) {
+  check((await known(text)).length === 0, `not listed (same value, column table, or no result line): "${text.replace(/\n/g, " / ")}"`);
+}
+
 // No false alarms on the clinician pack's synthetic reports, which are all read by the usual rules.
 const csv = fs.readFileSync(new URL("../../docs/clinical-validation-2026-10-20.8/validation-cases.csv", import.meta.url), "utf8");
 const rows = [];
