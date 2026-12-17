@@ -25,6 +25,13 @@ got = await asks("Sample Lab\nGlucose 4 50 mg/dL 70-99");
 check(got.length === 1 && /4 or 450/.test(got[0]), `"Glucose 4 50" asks 4 or 450 (${got.join("; ")})`);
 got = await asks("Sample Lab\nSed Rate 1 1 03/2026 mm/hr 0-30\nGlucose 98 102 mg/dL 70-99");
 check(got.length === 0, `a result next to an earlier result is not asked about (${got.join("; ") || "none"})`);
+// 17 Dec 2026: a single trailing digit right before the unit is asked about when the joined value is
+// possible, even if the first part looks plausible ("Glucose 45 0 mg/dL": 45 or 450?). An earlier result
+// followed by its date (a cumulative layout) is not.
+got = await asks("Sample Lab\nGlucose 45 0 mg/dL 70-99");
+check(got.length === 1 && /45 or 450/.test(got[0]), `"Glucose 45 0 mg/dL" asks 45 or 450 (${got.join("; ")})`);
+got = await asks("Sample Lab\nESR 12 9 03/2026 mm/hr 0-30\nHemoglobin 9 8 g/dL 12.0-15.5\nGlucose 98 95 01/2026 mg/dL 70-99");
+check(got.length === 0, `earlier results with dates, and impossible joins, are not asked about (${got.join("; ") || "none"})`);
 const others = (text) => page.evaluate((t) => checkOcrNumbers(t).checks.map((c) => String(c.other || "")), text);
 for (const [line, joined] of [["Glucose 98 mg/dL 70-99", ""], ["Platelets 12 x10^3/uL 150-450", ""], ["Hemoglobin 6.2 g/dL 12.0-15.5", ""], ["White blood cells 2 4.0-11.0", "24.0"], ["Potassium 7 3.5-5.1", "73.5"]]) {
   const list = await others(`Sample Lab\n${line}`);

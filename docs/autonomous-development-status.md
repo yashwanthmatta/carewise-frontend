@@ -1,6 +1,6 @@
 # Development status (read this first on every run)
 
-Last verified run: 2026-12-16, daily run at 04:23 UTC.
+Last verified run: 2026-12-17, daily run at 04:23 UTC.
 
 ## Repository state
 
@@ -674,3 +674,17 @@ Six of these were added to `report-edge-formats.mjs` (now 11 cases, already in C
 - **Evidence:** `docs/evidence/2026-12-16-blank-line-before.png` and `-after.png`.
 
 **Next task:** owner decisions are unchanged (the headline still says "within the lab's ranges" when a line was not read, as the screenshot shows). Engineering: "Glucose 45 0"-style splits where both parts are possible; keep checking every change against LabCorp and column layouts.
+
+## Run on 17 Dec (daily, 04:23 UTC)
+
+**Open PRs:** backend #65 and frontend #181 are clean and green, with no comments or reviews. Mains are unchanged. The live smoke on 16 Dec (17:37) was red only because of the AI key (B1); the production monitor passed at 21:41.
+
+**Fix (photo text): "Glucose 45 0 mg/dL 70-99" is asked about instead of read as 45.**
+- **Before:** a photo that split 450 as "45 0" was read as 45 (low and urgent); the report says 450 (high). The split-number question did not fire because 45 alone looks close to the range.
+- **Now:** a single trailing digit that sits right before the unit (or at the end of the line) triggers "Check this number: 45 or 450?" when 450 is physically possible. Nothing is assumed.
+- **Cumulative layouts are safe:** an earlier result followed by its date ("ESR 12 9 03/2026 mm/hr", "Glucose 98 95 01/2026") is not asked about, nor is a join that is impossible ("Hemoglobin 9 8" → 98).
+- **Noise:** the photo questions raised on the 160 pack reports are identical before and after (58, all from older checks). Stress read rate 100% on both sets; the pack is unchanged. No rule, threshold, urgency or wording changed.
+- **Tests:** `ocr-split-number.mjs` +2 checks; the "asks" one fails on the previous code. All 45 CI checks pass locally.
+- **Evidence:** `docs/evidence/2026-12-17-lone-digit-before.png` (glucose shown as 45, no question) and `-after.png` ("Check this number").
+
+**Next task:** owner decisions are unchanged. Engineering: the existing photo checks raise 58 questions on the 160 pack reports (for example "Sodium 140 or 40?"); look at whether any are needless, without removing a question that guards a real misread.

@@ -4988,6 +4988,16 @@ function checkOcrColumn(line) {
   const [low, high] = dash ? [Number(dash[1]), Number(dash[2])] : /[<≤]/.test(comparator[1]) ? [0, Number(comparator[2])] : [Number(comparator[2]), Number(comparator[2]) * 10];
   const near = (value) => value >= low * 0.5 && value <= high * 2;
   const token = String(row.valueText);
+  // 17 Dec 2026: a single trailing digit followed straight by a unit or the end of the line, when the joined
+  // value is possible ("Glucose 45 0 mg/dL 70-99": 45 or 450?), is asked about even if the value alone looks
+  // plausible. A digit followed by a date is an earlier result in a cumulative layout ("ESR 12 9 03/2026"),
+  // so it is not asked about. Never assumed.
+  const possibleRange = OCR_SANITY[row.key]?.[0];
+  if (possibleRange && /^\d+$/.test(token)) {
+    const lone = line.match(new RegExp(`(?<![\\d.,])${token}\\s(\\d)(?=\\s*(?:${UNIT_PATTERN.source})|\\s*$)`, "i"));
+    const joinedLone = lone ? Number(`${token}${lone[1]}`) : NaN;
+    if (lone && joinedLone >= possibleRange[0] && joinedLone <= possibleRange[1]) return { key: row.key, name, read: token, value: token, other: `${token}${lone[1]}` };
+  }
   if (near(row.value)) return null;
   // A number split by a stray space ("Hemoglobin 1 3.5" for 13.5, 4 Dec 2026): when the value alone is
   // far outside the printed range but the value joined to the next digits is near it, ask. Never assumed.
