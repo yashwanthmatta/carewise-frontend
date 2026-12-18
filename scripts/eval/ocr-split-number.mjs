@@ -32,6 +32,12 @@ got = await asks("Sample Lab\nGlucose 45 0 mg/dL 70-99");
 check(got.length === 1 && /45 or 450/.test(got[0]), `"Glucose 45 0 mg/dL" asks 45 or 450 (${got.join("; ")})`);
 got = await asks("Sample Lab\nESR 12 9 03/2026 mm/hr 0-30\nHemoglobin 9 8 g/dL 12.0-15.5\nGlucose 98 95 01/2026 mg/dL 70-99");
 check(got.length === 0, `earlier results with dates, and impossible joins, are not asked about (${got.join("; ") || "none"})`);
+// 18 Dec 2026: the lost-colon question ("Haemoglobin : 9.6" read as "Haemoglobin 19.6") stays for reports
+// whose results are printed with colons, and no longer fires when only header lines have colons.
+got = await asks("Sample Lab\nSodium : 140 mmol/L\nPotassium : 4.1 mmol/L\nHaemoglobin 19.6 g/dL");
+check(got.some((g) => /19\.6 or 9\.6/.test(g)), `a results-with-colons report still asks 19.6 or 9.6 (${got.join("; ")})`);
+got = await asks("Sample Lab\nPatient: Jane Example\nDOB: 01/02/1960\nCollected: 2026-10-01\nSodium 140 mmol/L 136-145\nChloride 103 mmol/L 98-107");
+check(!got.some((g) => /140 or 40|103 or 03/.test(g)), `headers with colons alone do not make results questions (${got.join("; ") || "none"})`);
 const others = (text) => page.evaluate((t) => checkOcrNumbers(t).checks.map((c) => String(c.other || "")), text);
 for (const [line, joined] of [["Glucose 98 mg/dL 70-99", ""], ["Platelets 12 x10^3/uL 150-450", ""], ["Hemoglobin 6.2 g/dL 12.0-15.5", ""], ["White blood cells 2 4.0-11.0", "24.0"], ["Potassium 7 3.5-5.1", "73.5"]]) {
   const list = await others(`Sample Lab\n${line}`);

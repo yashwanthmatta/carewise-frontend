@@ -4886,7 +4886,13 @@ function checkOcrNumbers(rawText) {
   const allLines = String(rawText || "").split("\n");
   // Reports laid out as "Test : value" sometimes lose the colon to OCR as a "1"
   // ("Haemoglobin : 9.6" read as "Haemoglobin 19.6").
-  const colonLayout = allLines.filter((line) => /[a-z]\s*:\s*\d/i.test(line)).length >= 2;
+  // 18 Dec 2026: only result lines count ("Haemoglobin : 9.6"), not headers such as "DOB: 01/02/1960" or
+  // "Collected: 2026-10-01". Headers alone made every value starting with 1 on a report a question
+  // ("Sodium 140 or 40?"), which taught people to click past the real ones.
+  const colonLayout = allLines.filter((line) => /[a-z)]\s*:\s*\d/i.test(line) && KNOWN_NAME_PATTERNS().some((pattern) => {
+    const match = line.match(pattern);
+    return match && /^[^\d:]{0,20}:/.test(line.slice(match.index + match[0].length));
+  })).length >= 2;
   const lines = allLines.map((line, index) => {
     const a1c = /\bh(?:b|e)?a1c\b|\bhba1c\b|\ba1c\b/i.test(line);
     const key = a1c ? "a1c" : readLabPanel(line)[0]?.key;

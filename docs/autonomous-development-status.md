@@ -1,6 +1,6 @@
 # Development status (read this first on every run)
 
-Last verified run: 2026-12-17, daily run at 04:23 UTC.
+Last verified run: 2026-12-18, daily run at 04:23 UTC.
 
 ## Repository state
 
@@ -688,3 +688,21 @@ Six of these were added to `report-edge-formats.mjs` (now 11 cases, already in C
 - **Evidence:** `docs/evidence/2026-12-17-lone-digit-before.png` (glucose shown as 45, no question) and `-after.png` ("Check this number").
 
 **Next task:** owner decisions are unchanged. Engineering: the existing photo checks raise 58 questions on the 160 pack reports (for example "Sodium 140 or 40?"); look at whether any are needless, without removing a question that guards a real misread.
+
+## Run on 18 Dec (daily, 04:23 UTC)
+
+**Open PRs:** backend #65 and frontend #181 are clean and green, with no comments or reviews. Mains are unchanged. The live smoke on 17 Dec (13:50) was red only because of the AI key (B1).
+
+**Found (owner decision, no code change): medicine reminders can be silently skipped.**
+- The backend's reminder job (`scheduled-jobs.yml`, meant to run every 5 minutes) only creates reminders whose time fell in the last 15 minutes (`DUE_WINDOW`, `app/api/routes/reminders.py`). GitHub runs it every 3–6 hours, so most reminder times would fall between runs and never be sent, with no call and no missed-dose alert.
+- **Impact today:** none seen. The hourly reminder-health check reports `skipped_times: 0` and `missed_last_24h: 0`, most likely because no one has an active reminder yet. It will turn red once reminders are used.
+- **Not changed:** widening the window would call people hours late to take a medicine, a clinical and product decision. **Owner:** run the job from something punctual (a Render cron job, paid, or an outside scheduler calling the same endpoint every 5 minutes).
+
+**Fix (photo text): header lines no longer turn normal results into questions.**
+- **Before:** a photo report with two header lines like "DOB: 01/02/1960" and "Collected: 2026-10-01" made every result starting with 1 a "Check this number" question ("Sodium 140 or 40?", "Chloride 103 or 03?"). The summary then said "0 of your 2 lab results are outside the lab's ranges, not counting 2 numbers still to confirm".
+- **Now:** the lost-colon check ("Haemoglobin : 9.6" read as "Haemoglobin 19.6") only switches on when result lines themselves are printed with colons. On the 160 pack reports, photo questions drop from 58 to 24; the remaining 24 come from the decimal-point checks and were left alone.
+- No rule, threshold, urgency or wording changed; the pack is unchanged.
+- **Tests:** `ocr-split-number.mjs` +2 checks: results-with-colons still asks 19.6 or 9.6 (passes before and after), and headers alone do not (fails on the previous code). All 45 CI checks pass locally.
+- **Evidence:** `docs/evidence/2026-12-18-header-colons-before.png` (sodium and chloride marked "Check this number") and `-after.png`.
+
+**Next task:** owner decisions above. Engineering: look at the 24 remaining pack questions (for example Free T4 "4 or 0.4?") one by one; keep any that guard a real misread.
