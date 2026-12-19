@@ -1,6 +1,6 @@
 # Development status (read this first on every run)
 
-Last verified run: 2026-12-18, daily run at 04:23 UTC.
+Last verified run: 2026-12-19, daily run at 04:23 UTC.
 
 ## Repository state
 
@@ -706,3 +706,16 @@ Six of these were added to `report-edge-formats.mjs` (now 11 cases, already in C
 - **Evidence:** `docs/evidence/2026-12-18-header-colons-before.png` (sodium and chloride marked "Check this number") and `-after.png`.
 
 **Next task:** owner decisions above. Engineering: look at the 24 remaining pack questions (for example Free T4 "4 or 0.4?") one by one; keep any that guard a real misread.
+
+## Run on 19 Dec (daily, 04:23 UTC)
+
+**Open PRs:** backend #65 and frontend #181 are clean and green, with no comments or reviews. Mains are unchanged.
+
+**Outage (18 Dec, not a code fault):** the live API answered 503 to every call from about 18:51 to 23:32 UTC. Render's logs show no server running in that window; a fresh server started at 23:32 when the reminder job called it. The production monitor opened alert issue #185 (still open; the owner can close it). Since then the free-plan server restarts roughly every one to two hours (00:42, 02:34, 03:34), and at 02:04 Render's front end answered 429 with a "Just a moment..." browser-check page instead of passing the monitor's call to the app. The 429 on the reminder job on 17 Dec looks like the same thing. **Owner:** the Render plan decision (a paid instance stays running).
+
+**Fix: the production monitor no longer pastes a raw web page into the alert issue.**
+- **Before:** the alert read "`/ready -> <!DOCTYPE html><html lang="en-US"><head><title>Just a moment...`" (300 characters of HTML).
+- **Now:** it reports the status code and the API's own JSON when there is JSON; otherwise "429 (not the API's reply: a web page from in front of it, a browser check)" or "(no reply)", plus one line saying a 429/502/503/504 before the app usually means the free-plan server was asleep, restarting or held back by Render. What counts as a failure is unchanged.
+- **Tests:** the new shell lines were run on three sample replies (API JSON, the browser-check page, no reply) with the same pass/fail as before; the workflow file parses; all 45 CI checks pass locally.
+
+**Next task:** owner decisions (Render plan, reminder scheduling, AI key). Engineering: the 24 remaining pack photo questions, one by one.
