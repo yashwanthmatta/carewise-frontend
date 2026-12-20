@@ -1,6 +1,6 @@
 # Development status (read this first on every run)
 
-Last verified run: 2026-12-19, daily run at 04:23 UTC.
+Last verified run: 2026-12-20, daily run at 04:23 UTC.
 
 ## Repository state
 
@@ -719,3 +719,15 @@ Six of these were added to `report-edge-formats.mjs` (now 11 cases, already in C
 - **Tests:** the new shell lines were run on three sample replies (API JSON, the browser-check page, no reply) with the same pass/fail as before; the workflow file parses; all 45 CI checks pass locally.
 
 **Next task:** owner decisions (Render plan, reminder scheduling, AI key). Engineering: the 24 remaining pack photo questions, one by one.
+
+## Run on 20 Dec (daily, 04:23 UTC)
+
+**Open PRs:** backend #65 and frontend #181 are clean and green, with no comments or reviews. Mains are unchanged. Render again held back outside calls with 429 and a "Just a moment..." page around 21:45–22:04 UTC on 19 Dec (alert #186); the reminder job got through at 00:08.
+
+**Fix: a busy or waking server is named, not blamed on the visitor's connection.**
+- **Before:** when the API's host answered 429/502/503/504 (as on 17–19 Dec), people were told "Saving the report failed. Check your connection and try again.", "We couldn't send the reset email. Check your connection…", or "Report analysis failed. Check backend status." (a patient cannot check that).
+- **Now:** in those cases they see "FollowThrough Health's server is busy or waking up. Please try again in a minute.", plus "Your report was not saved yet." or "Your account has not been deleted yet." where that matters. Other errors (401, 404, 500, no connection) keep their existing messages, except that "Check backend status" now reads "Please try again in a minute."
+- Covers saving a report, report analysis, password reset, email confirmation and account deletion. No medical wording, rule or threshold changed.
+- **Tests:** new `scripts/eval/server-busy.mjs` (in CI): the detection (429/502/503/504 yes; 500, 401, no connection no), and an end-to-end password reset with the API stubbed in the browser to answer 503 with an HTML page (busy message) and 500 (existing message). It fails on the previous code. All 46 CI checks pass locally.
+
+**Next task:** owner decisions (Render plan, AI key, reminder scheduling). Engineering: the 24 remaining pack photo questions, one by one.

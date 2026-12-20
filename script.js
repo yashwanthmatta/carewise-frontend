@@ -3371,8 +3371,8 @@ async function requestPasswordReset() {
     updateAuthStatus(response.delivery_status === "email_queued"
       ? "Reset email queued. Check your inbox for the reset link."
       : "FollowThrough Health could not email a reset link right now. Please try again later. Reports explained on this device are still here.");
-  } catch {
-    updateAuthStatus("We couldn't send the reset email. Check your connection and try again.");
+  } catch (error) {
+    updateAuthStatus(serverBusy(error) ? SERVER_BUSY_MESSAGE : "We couldn't send the reset email. Check your connection and try again.");
   }
 }
 
@@ -3391,8 +3391,8 @@ async function requestEmailVerification() {
     updateAuthStatus(response.delivery_status === "already_verified"
       ? "Email is already verified."
       : "Verification email queued. Check your inbox for the link.");
-  } catch {
-    updateAuthStatus("We couldn't send the confirmation email. Check your connection and try again.");
+  } catch (error) {
+    updateAuthStatus(serverBusy(error) ? SERVER_BUSY_MESSAGE : "We couldn't send the confirmation email. Check your connection and try again.");
   }
 }
 
@@ -3474,8 +3474,8 @@ async function deleteAccount() {
     await requestJson("DELETE", "/privacy/me");
     clearAuthSession();
     updateAuthStatus("Your account and the data saved with it were deleted. Reports kept only in this browser stay here; use \"Clear history\" in History to remove them.");
-  } catch {
-    updateAuthStatus("Your account could not be deleted right now. Check your connection and try again, or contact FollowThrough Health support.");
+  } catch (error) {
+    updateAuthStatus(serverBusy(error) ? `${SERVER_BUSY_MESSAGE} Your account has not been deleted yet.` : "Your account could not be deleted right now. Check your connection and try again, or contact FollowThrough Health support.");
   }
 }
 
@@ -3526,6 +3526,13 @@ async function apiPost(path, payload, options = {}) {
 
 async function apiPut(path, payload) {
   return requestJson("PUT", path, payload);
+}
+
+// 20 Dec 2026: when the API's host answers 429/502/503/504 (busy, waking up or restarting, as on
+// 17-19 Dec), say so instead of asking people to check their own connection.
+const SERVER_BUSY_MESSAGE = "FollowThrough Health's server is busy or waking up. Please try again in a minute.";
+function serverBusy(error) {
+  return /\b(?:429|502|503|504)\b/.test(String(error?.message || ""));
 }
 
 async function requestJson(method, path, payload, options = {}) {
@@ -9385,7 +9392,7 @@ async function uploadReport() {
     renderAuditTrail();
     reportStatus.textContent = `Report uploaded securely: ${response.id}. Run analysis next.`;
   } catch (error) {
-    reportStatus.textContent = error.message.includes("401") ? "Report upload needs login again." : "Saving the report failed. Check your connection and try again.";
+    reportStatus.textContent = error.message.includes("401") ? "Report upload needs login again." : serverBusy(error) ? `${SERVER_BUSY_MESSAGE} Your report was not saved yet.` : "Saving the report failed. Check your connection and try again.";
   }
 }
 
@@ -9459,7 +9466,7 @@ async function analyzeLatestReport() {
       reportStatus.textContent = "Explained on this device.";
       return;
     }
-    reportStatus.textContent = error.message.includes("404") ? "Report not found. Upload again." : "Report analysis failed. Check backend status.";
+    reportStatus.textContent = error.message.includes("404") ? "Report not found. Upload again." : serverBusy(error) ? SERVER_BUSY_MESSAGE : "Report analysis failed. Please try again in a minute.";
   }
 }
 
