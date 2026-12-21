@@ -4907,7 +4907,13 @@ function checkOcrNumbers(rawText) {
     if (!sanity || ocrSkipsLine(key, line)) return line;
     const name = a1c ? "HbA1c" : labTestInfo(key)?.name || key;
     const [[possibleLow, possibleHigh], [usualLow, usualHigh]] = sanity;
-    let fixed = line;
+    // 21 Dec 2026: only this test's own column is read and fixed. On a line printed with two tests
+    // ("Hematocrit 25.7 % L 37.5-51.0  Urate 319 umol/L 200-430") the whole line used to be searched,
+    // so the second test's result was "fixed" (urate 319 became 31.9) and a question asked
+    // "Hematocrit: 319 or undefined". The rest of the line is left exactly as printed.
+    const head = splitSideBySide(line)[0];
+    const tail = line.slice(head.length);
+    let fixed = head;
     let rangeLow = null;
     let rangeHigh = null;
     let rangeFixed = false;
@@ -4931,11 +4937,13 @@ function checkOcrNumbers(rawText) {
       const lost = fixed.match(/^([^\d]*?[a-z)]\s+)1(\d+(?:\.\d+)?)(?![\d.])/i);
       if (lost) {
         checks.push({ line: index, key, name, read: `1${lost[2]}`, value: `1${lost[2]}`, other: lost[2], kind: "ask" });
-        return fixed;
+        return fixed + tail;
       }
     }
-    // Value: the first whole number after the test name.
-    const nameEnd = a1c ? line.search(/a1c/i) + 3 : 0;
+    // Value: the first whole number after the test name (21 Dec 2026: after the name itself, so the 4 of
+    // "Free T4" is not taken for the result).
+    const nameMatch = a1c ? null : (COMPILED.find(({ test }) => test.key === key)?.patterns || []).map((pattern) => head.match(pattern)).find(Boolean);
+    const nameEnd = a1c ? line.search(/a1c/i) + 3 : nameMatch ? nameMatch.index + nameMatch[0].length : 0;
     // Not the decimals of a result with a decimal comma ("4,79" is not a 79).
     const valueMatch = fixed.slice(nameEnd).match(/(^|[^\d.,])(\d+)(?![\d.,])/);
     if (valueMatch) {
@@ -4949,7 +4957,10 @@ function checkOcrNumbers(rawText) {
       const high = rangeHigh ?? usualHigh;
       const tenthNearRange = tenth >= low * 0.5 && tenth <= high * 2;
       const valueNearRange = value >= low * 0.5 && value <= high * 2;
-      if (!isPossible && tenthPossible) {
+      // 21 Dec 2026: a value inside the range printed beside it is what the lab meant ("Creatinine: 68
+      // (Ref: 59-104)" is umol/L, not a lost decimal point), so it is never changed.
+      const insidePrintedRange = rangeLow !== null && rangeHigh !== null && value >= rangeLow && value <= rangeHigh;
+      if (!isPossible && tenthPossible && !insidePrintedRange) {
         fixed = `${fixed.slice(0, at)}${withDecimal(token)}${fixed.slice(at + token.length)}`;
         checks.push({ line: index, key, name, read: token, value: withDecimal(token), kind: "fixed" });
       } else if ((rangeFixed || rangeHasDecimals) && tenthNearRange && !valueNearRange) {
@@ -4958,7 +4969,7 @@ function checkOcrNumbers(rawText) {
         checks.push({ line: index, key, name, read: token, value: token, other: withDecimal(token), kind: "ask" });
       }
     }
-    return fixed;
+    return fixed + tail;
   });
   // Any test with a printed range: a value far outside it that fits once a decimal point
   // is moved (1.4 read as 14, 2.75 as 275, 139 as 13.9) is asked about, never assumed.
@@ -5024,6 +5035,10 @@ function checkOcrColumn(line) {
     if (split && (near(joined) || impossibleAlone)) return { key: row.key, name, read: token, value: token, other: `${token}${split[1]}` };
   }
   if (!/^\d+(?:\.\d)?$/.test(token)) return null;
+  // 21 Dec 2026: the lab's own High/Low flag already agrees with the value as read ("Platelets 814 High
+  // 150-400"); a lost decimal point would contradict it, so no decimal question is asked.
+  const flag = String(row.flag || "").toUpperCase();
+  if ((/^(?:H|HI|HIGH|HH)$/.test(flag) && row.value > high) || (/^(?:L|LO|LOW|LL)$/.test(flag) && row.value < low)) return null;
   const rangeDecimals = /\./.test(row.rangeText);
   let other = null;
   if (!token.includes(".")) {

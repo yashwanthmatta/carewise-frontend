@@ -1,6 +1,6 @@
 # Development status (read this first on every run)
 
-Last verified run: 2026-12-20, daily run at 04:23 UTC.
+Last verified run: 2026-12-21, daily run at 04:23 UTC.
 
 ## Repository state
 
@@ -731,3 +731,19 @@ Six of these were added to `report-edge-formats.mjs` (now 11 cases, already in C
 - **Tests:** new `scripts/eval/server-busy.mjs` (in CI): the detection (429/502/503/504 yes; 500, 401, no connection no), and an end-to-end password reset with the API stubbed in the browser to answer 503 with an HTML page (busy message) and 500 (existing message). It fails on the previous code. All 46 CI checks pass locally.
 
 **Next task:** owner decisions (Render plan, AI key, reminder scheduling). Engineering: the 24 remaining pack photo questions, one by one.
+
+## Run on 21 Dec (daily, 04:23 UTC)
+
+**Open PRs:** backend #65 and frontend #181 are clean and green, with no comments or reviews. Mains are unchanged. Render again answered 429 to the reminder job and keep-warm ping around 19:42 UTC on 20 Dec; both got through later.
+
+**Fix (photo text): the number check no longer rewrites or asks about the wrong test.** Going through the 24 photo questions left on the 160 pack reports showed real bugs:
+- **Two tests on one line changed the second test's value.** "Hematocrit 25.7 % L 37.5-51.0  Urate 319 umol/L 200-430" became urate **31.9** (shown far below its range, "Some results are well outside the lab's range"), and a question read "Hematocrit: 319 or undefined". The same happened to alkaline phosphatase 105 → 10.5, neutrophils 49 → 4.9, MCV 81 → 8.1 and triglycerides 125 → 12.5. Now the first pass reads and fixes only the test's own column; the rest of the line stays as printed.
+- **"Free T4 1.4" asked "4 or 0.4?"**: the 4 came from the name. The value is now looked for after the test's name.
+- **"Creatinine: 68 (Ref: 59-104)" was silently changed to 6.8**: a value inside its printed range is never changed now.
+- **No decimal question when the lab's own High/Low flag agrees** with the value as read ("Platelets 814 High", "Vitamin B12 1254 H").
+- **Result:** photo questions on the 160 pack reports drop from 24 to 1 ("AST 84 or 8.4?", no flag printed, kept). Still fixed or asked: an impossible hemoglobin of 136 (→ 13.6), Free T4 14 (→ 1.4, its own number), potassium 64 with a contradicting L flag (→ 6.4).
+- No rule, threshold, urgency or wording changed; the pack is unchanged.
+- **Tests:** `ocr-split-number.mjs` +8 checks; 6 fail on the previous code. All 46 CI checks pass locally, including the tests built from real photos.
+- **Evidence:** `docs/evidence/2026-12-21-side-by-side-before.png` (uric acid 31.9, "Check this number") and `-after.png`.
+
+**Next task:** owner decisions (Render plan, AI key, reminder scheduling). Engineering: check the other photo-text helpers for the same whole-line assumption (two tests on one line).

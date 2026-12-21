@@ -38,6 +38,26 @@ got = await asks("Sample Lab\nSodium : 140 mmol/L\nPotassium : 4.1 mmol/L\nHaemo
 check(got.some((g) => /19\.6 or 9\.6/.test(g)), `a results-with-colons report still asks 19.6 or 9.6 (${got.join("; ")})`);
 got = await asks("Sample Lab\nPatient: Jane Example\nDOB: 01/02/1960\nCollected: 2026-10-01\nSodium 140 mmol/L 136-145\nChloride 103 mmol/L 98-107");
 check(!got.some((g) => /140 or 40|103 or 03/.test(g)), `headers with colons alone do not make results questions (${got.join("; ") || "none"})`);
+// 21 Dec 2026: two tests on one photo line. The first test's check reads only its own column, so the
+// second test's result is never "fixed" (urate 319 had become 31.9) and no "or undefined" question appears.
+const fixedText = (text) => page.evaluate((t) => checkOcrNumbers(t).text, text);
+let side = await fixedText("Sample Lab\nHematocrit  25.7 % L  37.5-51.0  Urate  319 umol/L  200-430");
+check(/Urate  319 umol\/L/.test(side), `the second test's value is left as printed (${side.split("\n")[1]})`);
+got = await asks("Sample Lab\nHematocrit  25.7 % L  37.5-51.0  Urate  319 umol/L  200-430\nHemoglobin A1c  3.4 %  <5.7  Lymphs  11 % Low  14-46");
+check(!got.some((g) => /undefined|Hematocrit: 319|HbA1c: 11/.test(g)), `no question built from the neighbouring test (${got.join("; ") || "none"})`);
+got = await asks("Sample Lab\nFree T4  1.4 ng/dL  0.8-1.8");
+check(got.length === 0, `the 4 of "Free T4" is not taken for the result (${got.join("; ") || "none"})`);
+side = await fixedText("Sample Lab\nCreatinine: 68  (Ref: 59-104)");
+check(/Creatinine: 68 /.test(side), `a value inside its printed range is never changed (${side.split("\n")[1]})`);
+got = await asks("Sample Lab\nPlatelets  814 High  x10^3/uL  150-400\nVitamin B12  1254 pmol/L H  145-569");
+check(got.length === 0, `no decimal question when the lab's own High flag agrees (${got.join("; ") || "none"})`);
+// Still asked or fixed: a real lost decimal point, and a flag that contradicts the value as read.
+side = await fixedText("Sample Lab\nHemoglobin 136 g/dL 12.0-15.5");
+check(/Hemoglobin 13\.6 g\/dL/.test(side), `an impossible hemoglobin of 136 is still read as 13.6 (${side.split("\n")[1]})`);
+side = await fixedText("Sample Lab\nFree T4  14 ng/dL  0.8-1.8");
+check(/Free T4  1\.4 ng\/dL/.test(side), `an impossible Free T4 of 14 is still read as 1.4, its own number not the name's 4 (${side.split("\n")[1]})`);
+side = await fixedText("Sample Lab\nPotassium 64 L mmol/L 3.5-5.1");
+check(/Potassium 6\.4 L/.test(side), `an impossible potassium of 64 is still read as 6.4 (${side.split("\n")[1]})`);
 const others = (text) => page.evaluate((t) => checkOcrNumbers(t).checks.map((c) => String(c.other || "")), text);
 for (const [line, joined] of [["Glucose 98 mg/dL 70-99", ""], ["Platelets 12 x10^3/uL 150-450", ""], ["Hemoglobin 6.2 g/dL 12.0-15.5", ""], ["White blood cells 2 4.0-11.0", "24.0"], ["Potassium 7 3.5-5.1", "73.5"]]) {
   const list = await others(`Sample Lab\n${line}`);
