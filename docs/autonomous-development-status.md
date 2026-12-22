@@ -1,6 +1,6 @@
 # Development status (read this first on every run)
 
-Last verified run: 2026-12-21, daily run at 04:23 UTC.
+Last verified run: 2026-12-22, daily run at 04:23 UTC.
 
 ## Repository state
 
@@ -747,3 +747,17 @@ Six of these were added to `report-edge-formats.mjs` (now 11 cases, already in C
 - **Evidence:** `docs/evidence/2026-12-21-side-by-side-before.png` (uric acid 31.9, "Check this number") and `-after.png`.
 
 **Next task:** owner decisions (Render plan, AI key, reminder scheduling). Engineering: check the other photo-text helpers for the same whole-line assumption (two tests on one line).
+
+## Run on 22 Dec (daily, 04:23 UTC)
+
+**Open PRs:** backend #65 and frontend #181 are clean and green, with no comments or reviews. Mains are unchanged. Render again answered 429 to the reminder job at 23:49 UTC on 21 Dec.
+
+**Fix (photo text): HbA1c printed second on a line no longer rewrites the first test's range.**
+- **Found (probe of nine two-test photo lines):** "Glucose 98 mg/dL 70-99  Hemoglobin A1c 6.1 % <5.7" was taken as an A1C line because "A1c" appeared anywhere on it. A1C's limits were applied to glucose's range, which became **7.0-9.9**; the page showed glucose 98 against that range with "Check this number" and "Some results are well outside the lab's range".
+- **Now:** the first pass finds its test in the line's first column only (as the 21 Dec fix already did for the value). The A1C is still checked on its own ("61 or 6.1?"), and an impossible A1C of 61 printed first on its line is still read as 6.1.
+- The other eight two-test layouts probed were already handled correctly.
+- No rule, threshold, urgency or wording changed; the pack is unchanged (pack photo questions stay at 1).
+- **Tests:** `ocr-split-number.mjs` +4 checks; 2 fail on the previous code. All 46 CI checks pass locally.
+- **Evidence:** `docs/evidence/2026-12-22-a1c-second-before.png` (glucose range 7.0-9.9) and `-after.png`.
+
+**Next task:** owner decisions (Render plan, AI key, reminder scheduling). Engineering: probe pasted (non-photo) text with two tests on one line for the same issue in `readLabPanel`'s range and flag reading.

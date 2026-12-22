@@ -58,6 +58,16 @@ side = await fixedText("Sample Lab\nFree T4  14 ng/dL  0.8-1.8");
 check(/Free T4  1\.4 ng\/dL/.test(side), `an impossible Free T4 of 14 is still read as 1.4, its own number not the name's 4 (${side.split("\n")[1]})`);
 side = await fixedText("Sample Lab\nPotassium 64 L mmol/L 3.5-5.1");
 check(/Potassium 6\.4 L/.test(side), `an impossible potassium of 64 is still read as 6.4 (${side.split("\n")[1]})`);
+// 22 Dec 2026: HbA1c printed second on a line no longer makes the first test an A1C line (glucose's
+// range "70-99" had been "fixed" to 7.0-9.9 and "98 or 9.8?" asked).
+side = await fixedText("Sample Lab\nGlucose  98 mg/dL  70-99  Hemoglobin A1c  6.1 %  <5.7");
+check(/Glucose  98 mg\/dL  70-99/.test(side), `glucose's range is left as printed beside an A1C (${side.split("\n")[1]})`);
+got = await asks("Sample Lab\nGlucose  98 mg/dL  70-99  HbA1c  61 %  4.0-5.6");
+check(!got.some((g) => /Glucose/.test(g)) && got.some((g) => /61 or 6\.1/.test(g)), `only the A1C is asked about (${got.join("; ") || "none"})`);
+for (const line of ["HbA1c  61 %  4.0-5.6", "HbA1c  61 %  4.0-5.6  Glucose  98 mg/dL  70-99"]) {
+  side = await fixedText(`Sample Lab\n${line}`);
+  check(/HbA1c  6\.1 %/.test(side) && !/7\.0-9\.9/.test(side), `an impossible A1C of 61 first on its line is still read as 6.1, glucose untouched: "${line}" (${side.split("\n")[1]})`);
+}
 const others = (text) => page.evaluate((t) => checkOcrNumbers(t).checks.map((c) => String(c.other || "")), text);
 for (const [line, joined] of [["Glucose 98 mg/dL 70-99", ""], ["Platelets 12 x10^3/uL 150-450", ""], ["Hemoglobin 6.2 g/dL 12.0-15.5", ""], ["White blood cells 2 4.0-11.0", "24.0"], ["Potassium 7 3.5-5.1", "73.5"]]) {
   const list = await others(`Sample Lab\n${line}`);

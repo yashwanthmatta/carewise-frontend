@@ -4901,17 +4901,20 @@ function checkOcrNumbers(rawText) {
     return match && /^[^\d:]{0,20}:/.test(line.slice(match.index + match[0].length));
   })).length >= 2;
   const lines = allLines.map((line, index) => {
-    const a1c = /\bh(?:b|e)?a1c\b|\bhba1c\b|\ba1c\b/i.test(line);
-    const key = a1c ? "a1c" : readLabPanel(line)[0]?.key;
+    // 22 Dec 2026: the test is found in the line's first column only. "Glucose 98 mg/dL 70-99  Hemoglobin
+    // A1c 6.1 % <5.7" used to be taken as an A1C line, so glucose's range was "fixed" to 7.0-9.9.
+    const firstColumn = splitSideBySide(line)[0];
+    const a1c = /\bh(?:b|e)?a1c\b|\bhba1c\b|\ba1c\b/i.test(firstColumn);
+    const key = a1c ? "a1c" : readLabPanel(firstColumn)[0]?.key;
     const sanity = OCR_SANITY[key];
-    if (!sanity || ocrSkipsLine(key, line)) return line;
+    if (!sanity || ocrSkipsLine(key, firstColumn)) return line;
     const name = a1c ? "HbA1c" : labTestInfo(key)?.name || key;
     const [[possibleLow, possibleHigh], [usualLow, usualHigh]] = sanity;
     // 21 Dec 2026: only this test's own column is read and fixed. On a line printed with two tests
     // ("Hematocrit 25.7 % L 37.5-51.0  Urate 319 umol/L 200-430") the whole line used to be searched,
     // so the second test's result was "fixed" (urate 319 became 31.9) and a question asked
     // "Hematocrit: 319 or undefined". The rest of the line is left exactly as printed.
-    const head = splitSideBySide(line)[0];
+    const head = firstColumn;
     const tail = line.slice(head.length);
     let fixed = head;
     let rangeLow = null;
