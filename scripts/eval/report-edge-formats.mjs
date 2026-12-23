@@ -54,6 +54,15 @@ const CASES = [
   // A column heading is never a qualifier: names, then results, then ranges, must not pair "Potassium" with 140.
   ["a column layout never pairs a name with the wrong number", "Sample Lab\nTest\nSodium\nPotassium\nResult\n140\n6.4\nRange\n135-145\n3.5-5.1",
     [[/^Potassium/, null]]],
+  // 23 Dec 2026: with "(Ref ...)" after each value, the second test was dropped and its H flag
+  // was put on the first ("glucose 98 High", no potassium).
+  ["two tests side by side with Ref labels", "Sample Lab\nGlucose 98 mg/dL (Ref 70-99) | Potassium 5.9 mmol/L (Ref 3.5-5.1) H",
+    [[/^Glucose/, "98 mg/dL", "70-99", "within"], [/^Potassium/, "5.9 mmol/L", "3.5-5.1", "above"]]],
+  ["two tests side by side with Reference range labels", "Sample Lab\nHemoglobin 9.1 g/dL (Reference range 13.5-17.5) L    Sodium 140 mmol/L (Reference range 136-145)",
+    [[/^Hemoglobin/, "9.1 g/dL", "13.5-17.5", "below"], [/^Sodium/, "140 mmol/L", "136-145", "within"]]],
+  // A test name that labels a reference note ("Potassium ref 3.5-5.1") is still not a second test.
+  ["a test name in a reference note", "Sample Lab\nPotassium 5.9 mmol/L H   Potassium ref 3.5-5.1",
+    [[/^Potassium/, "5.9 mmol/L", "3.5-5.1", "above"]]],
 ];
 
 let failed = 0;

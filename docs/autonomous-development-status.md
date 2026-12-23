@@ -1,6 +1,6 @@
 # Development status (read this first on every run)
 
-Last verified run: 2026-12-22, daily run at 04:23 UTC.
+Last verified run: 2026-12-23, daily run at 04:23 UTC.
 
 ## Repository state
 
@@ -761,3 +761,18 @@ Six of these were added to `report-edge-formats.mjs` (now 11 cases, already in C
 - **Evidence:** `docs/evidence/2026-12-22-a1c-second-before.png` (glucose range 7.0-9.9) and `-after.png`.
 
 **Next task:** owner decisions (Render plan, AI key, reminder scheduling). Engineering: probe pasted (non-photo) text with two tests on one line for the same issue in `readLabPanel`'s range and flag reading.
+
+## Run on 23 Dec (daily, 04:23 UTC)
+
+**Open PRs:** backend #65 and frontend #181 are clean and green, with no comments or reviews. Mains are unchanged. Render answered 429 to the reminder job (11:59 UTC) and reminders health check (16:58 UTC) on 22 Dec; later runs got through. The live smoke still fails on the help assistant key.
+
+**Fix (pasted text): a "Ref" label no longer hides the second test on a line.**
+- **Found (probe of 31 pasted two-test lines):** "Glucose 98 mg/dL (Ref 70-99) | Potassium 5.9 mmol/L (Ref 3.5-5.1) H" was read as one test. Potassium 5.9 was **dropped with no notice**, its H flag was put on glucose ("Glucose 98 High"), and the headline said "Several results need attention" about the wrong test. The same happened with "Ref:", "Ref" without brackets and "Reference range", with any separator (`|`, spaces or none). With an in-range second test (sodium 140) it was silently dropped.
+- **Cause:** the side-by-side split refused to cut before any test name with "ref" in the next 25 characters. That rule is meant for a name that labels a reference note ("Potassium ref 3.5-5.1"); it now applies only when "ref" comes before the name's own number.
+- The other 28 layouts (tabs, `|`, `;`, commas, brackets, flags before or after the range, A1C first or second, "Normal 13.5-17.5") were already read correctly. A name inside a reference note still reads as before.
+- No rule, threshold, urgency or wording changed; the 160-case pack is unchanged.
+- **Tests:** `report-edge-formats.mjs` +3 cases; 2 fail on the previous code. All 46 CI checks pass locally; claims audit passes. Cache version 248.
+- **Evidence:** `docs/evidence/2026-12-23-ref-labels-before.png` (glucose 98 "High", no potassium) and `-after.png`.
+- **Not fixed yet:** the mobile app's copy of the reader (`carewise-mobile-app/src/labPanel.ts`, `splitSideBySide`) has the same rule. The mobile app is not released.
+
+**Next task:** owner decisions (Render plan, AI key, reminder scheduling). Engineering: port this fix to the mobile reader with a check in `report_cases_check.js`, then probe other pasted-text labels between a value and its range ("Normal", "Expected", "Desirable").

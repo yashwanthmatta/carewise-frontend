@@ -407,7 +407,10 @@ function splitSideBySide(line) {
     names.slice(1).forEach((name) => {
         if (name.index < previousEnd)
             return;
-        if (/\d/.test(line.slice(previousEnd, name.index)) && /^[^\d\n<>()]{0,25}(?:\([^)\n]{1,20}\)[^\d\n<>()]{0,10})?\d/.test(line.slice(name.end)) && !/\bref/i.test(line.slice(name.end, name.end + 25)) && depthBefore(line, name.index) === 0) {
+        // 23 Dec 2026: a name followed by its own value and then "(Ref 3.5-5.1)" was not split off
+        // ("Glucose 98 mg/dL (Ref 70-99) | Potassium 5.9 mmol/L (Ref 3.5-5.1) H"): potassium was lost
+        // and its H flag was put on glucose. A name is skipped only when "ref" comes before its number.
+        if (/\d/.test(line.slice(previousEnd, name.index)) && /^[^\d\n<>()]{0,25}(?:\([^)\n]{1,20}\)[^\d\n<>()]{0,10})?\d/.test(line.slice(name.end)) && !/^[^\d]*\bref/i.test(line.slice(name.end, name.end + 25)) && depthBefore(line, name.index) === 0) {
             cuts.push(name.index);
             previousEnd = name.end;
         }
