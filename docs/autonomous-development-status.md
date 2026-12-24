@@ -1,6 +1,6 @@
 # Development status (read this first on every run)
 
-Last verified run: 2026-12-23, daily run at 04:23 UTC.
+Last verified run: 2026-12-24, daily run at 04:23 UTC.
 
 ## Repository state
 
@@ -776,3 +776,17 @@ Six of these were added to `report-edge-formats.mjs` (now 11 cases, already in C
 - **Not fixed yet:** the mobile app's copy of the reader (`carewise-mobile-app/src/labPanel.ts`, `splitSideBySide`) has the same rule. The mobile app is not released.
 
 **Next task:** owner decisions (Render plan, AI key, reminder scheduling). Engineering: port this fix to the mobile reader with a check in `report_cases_check.js`, then probe other pasted-text labels between a value and its range ("Normal", "Expected", "Desirable").
+
+## Run on 24 Dec (daily, 04:23 UTC)
+
+**Open PRs:** backend #65 and frontend #181 are clean and green, with no comments or reviews. Mains are unchanged. On 23 Dec Render answered 429 to the reminder job at 03:41, 10:57 and 22:18 UTC, and a keep-warm ping at 20:24 UTC got no reply in 90 seconds (Render logged no failure or restart; later pings got through). The live smoke (14:26 UTC) still fails on the help assistant key.
+
+**Fix (mobile app): the "Ref" label fix ported to the app's report reader.** New PR: [mobile #57](https://github.com/yashwanthmatta/carewise-mobile-app/pull/57).
+- The app's `src/labPanel.ts` had the same rule as the website: "Glucose 98 mg/dL (Ref 70-99) | Potassium 5.9 mmol/L (Ref 3.5-5.1) H" dropped potassium 5.9 and marked glucose 98 above range.
+- Same one-line change as frontend #181; no other copy of the rule exists in the app.
+- No rule, threshold, urgency or wording changed.
+- **Tests:** `report_cases_check.js` +3 cases; 2 fail on the old code. All 43 pass; `ci_check` passes; `tsc --noEmit` clean. Not checked on a phone (reading only, no screen change).
+
+**Probe (website, no change needed):** 12 more two-test lines with other labels between the value and its range ("Normal", "Normal:", "Expected", "Desirable", "Range", "Interval", "Std", "Biological ref. interval", "[Ref. range: ...]", "Flag: H", a flag before the unit) all read the right value, range and flag for both tests.
+
+**Next task:** owner decisions (Render plan, AI key, reminder scheduling; merges: backend #65, then frontend #181, then mobile #57). Engineering: probe pasted reports where the second test on a line has no range of its own ("Glucose 98 mg/dL 70-99 | Potassium 5.9 H"), to make sure it never takes the first test's range.
