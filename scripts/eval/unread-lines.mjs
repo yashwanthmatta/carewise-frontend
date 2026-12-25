@@ -67,6 +67,15 @@ for (const line of ["Potassium 6.4 mmol/L 3.5-5.1 H", "Potassium 4.1 6.4 mmol/L 
   check((await known(line)).length === 0, `a line that is read (or has a no-result word) is not listed here: "${line}"`);
 }
 
+// 25 Dec 2026: a range-first test printed beside a test that is read was dropped with no notice
+// ("Potassium 3.5-5.1 6.9    Sodium 140 136-145" showed only sodium). Each side-by-side part is checked.
+for (const line of ["Potassium 3.5-5.1 6.9    Sodium 140 136-145", "Sodium 140 136-145    Potassium 3.5-5.1 6.9", "Glucose 70-99 245    Potassium 5.9", "Glucose 70-99 245 | Potassium 5.9 mmol/L 3.5-5.1 H"]) {
+  check((await known(line)).length === 1, `a range-first test beside a read test is listed: "${line}"`);
+}
+for (const line of ["Sodium 140 mmol/L 136-145    Potassium 5.9 mmol/L 3.5-5.1 H", "Glucose 98 mg/dL 70-99 | Potassium 5.9 H", "Glucose 98 mg/dL (Ref 70-99) | Potassium 5.9 mmol/L (Ref 3.5-5.1) H", "Potassium 5.9 mmol/L H   Potassium ref 3.5-5.1", "WBC 5.2 4.0-11.0    Hemoglobin 9.1"]) {
+  check((await known(line)).length === 0, `two tests that are both read are not listed: "${line}"`);
+}
+
 // 11 Dec 2026: a known test with a range but no result on its line is listed, unless that test was
 // read elsewhere on the report (a separate reference-range section) or has a no-result word.
 for (const text of ["Sodium 140 mmol/L 136-145\nPotassium mmol/L 3.5-5.1", "Sodium 140 mmol/L 136-145\nPotassium            3.5-5.1", "Sodium 140 mmol/L 136-145\nPotassium mmol/L 3.5-5.1\n6.4 H", "Sodium 140 mmol/L 136-145\nWBC x10^3/uL 4.0-11.0"]) {

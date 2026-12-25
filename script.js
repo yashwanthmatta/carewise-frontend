@@ -6762,22 +6762,23 @@ function unreadKnownLines(text, panelResults = readLabPanel(text)) {
   const read = new Set(panelResults.map((item) => item.key));
   const allLines = String(text || "").split("\n").map((line) => line.trim());
   const acrossBlank = namedAcrossBlankLines(allLines, panelResults);
-  return [...new Set([...allLines.filter((line) => {
-    if (!line || line.length > 160) return false;
-    const plain = normalizeReportText(line);
+  // 25 Dec 2026: each test printed side by side is checked on its own. Only the part after the last
+  // name was looked at, so "Potassium 3.5-5.1 6.9    Sodium 140 136-145" lost potassium 6.9 with no notice.
+  return [...new Set([...allLines.filter((line) => line && line.length <= 160 && splitSideBySide(normalizeReportText(line)).some((part) => {
+    const plain = part;
     const named = COMPILED.flatMap(({ test, patterns }) => patterns.map((pattern) => plain.match(pattern)).filter(Boolean).map((match) => ({ key: test.key, match })));
     if (!named.length) return false;
     const rest = plain.slice(Math.max(...named.map(({ match }) => match.index + match[0].length)));
     // A photo misread touching a number ("Glucose 45O mg/dL 70-99") that is therefore not read (13 Dec 2026).
-    if (OCR_GLUED_LETTER.test(rest.replace(DATE_PATTERN, " ")) || /\d\s*\.\s+\d|\d\s+\.\s*\d/.test(rest)) return readLabPanel(line).length === 0;
+    if (OCR_GLUED_LETTER.test(rest.replace(DATE_PATTERN, " ")) || /\d\s*\.\s+\d|\d\s+\.\s*\d/.test(rest)) return readLabPanel(part).length === 0;
     if (!rest.match(KNOWN_LINE_RANGE)) return false;
     const leftover = rest.replace(KNOWN_LINE_RANGE, " ").replace(DATE_PATTERN, " ");
-    if (/(?<![\w.,/:-])\d+(?:\.\d+)?(?![\w.,/:])/.test(leftover)) return readLabPanel(line).length === 0;
+    if (/(?<![\w.,/:-])\d+(?:\.\d+)?(?![\w.,/:])/.test(leftover)) return readLabPanel(part).length === 0;
     // No result on the line: listed only when the test was not read from anywhere else on the report,
     // and the line is not one of the no-result words, which have their own notice.
     if (/\d/.test(leftover.replace(UNIT_ANYWHERE, " ")) || NO_RESULT_WORD.test(line)) return false;
     return named.every(({ key }) => !read.has(key));
-  }), ...acrossBlank])].slice(0, 5);
+  })), ...acrossBlank])].slice(0, 5);
 }
 
 function unreadFlaggedLines(text) {

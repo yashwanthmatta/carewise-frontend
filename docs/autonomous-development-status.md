@@ -1,6 +1,6 @@
 # Development status (read this first on every run)
 
-Last verified run: 2026-12-24, daily run at 04:23 UTC.
+Last verified run: 2026-12-25, daily run at 04:23 UTC.
 
 ## Repository state
 
@@ -790,3 +790,19 @@ Six of these were added to `report-edge-formats.mjs` (now 11 cases, already in C
 **Probe (website, no change needed):** 12 more two-test lines with other labels between the value and its range ("Normal", "Normal:", "Expected", "Desirable", "Range", "Interval", "Std", "Biological ref. interval", "[Ref. range: ...]", "Flag: H", a flag before the unit) all read the right value, range and flag for both tests.
 
 **Next task:** owner decisions (Render plan, AI key, reminder scheduling; merges: backend #65, then frontend #181, then mobile #57). Engineering: probe pasted reports where the second test on a line has no range of its own ("Glucose 98 mg/dL 70-99 | Potassium 5.9 H"), to make sure it never takes the first test's range.
+
+## Run on 25 Dec (daily, 04:23 UTC)
+
+**Open PRs:** backend #65, frontend #181 and mobile #57 are clean and green, with no comments or reviews. Mains are unchanged. On 24 Dec Render answered 429 to the reminder job at 02:47, 09:30, 16:48 and 21:41 UTC (one success at 14:53); the live smoke (14:27 UTC) still fails on the help assistant key. This run started in a new cloud container; scratch scripts were recreated.
+
+**Fix (pasted text): a range-first test printed beside a read test is no longer dropped silently.**
+- **Found (probe of 28 two-test lines where one test has no range or a range-first layout):** "Potassium 3.5-5.1 6.9    Sodium 140 136-145" showed only sodium, and the page said "Your lab results are within the lab's ranges … Nothing urgent stands out" while a potassium of 6.9 was hidden. Same with glucose 245 range-first beside potassium. A range-first line on its own was already quoted ("The result on one line could not be read", 10 Dec).
+- **Cause:** the unread-line check looked only at the text after the last test name on the line, which belonged to the test that was read.
+- **Now:** each side-by-side part of the line is checked on its own, and the whole line is quoted when any part was not read.
+- **Also checked, no change needed:** a second test with no range never takes the first test's range. It uses the lab's flag, a general guide, or "No range printed" (24 lines).
+- No rule, threshold, urgency or wording changed; the 160-case pack is unchanged and still shows no notice.
+- **Tests:** `unread-lines.mjs` +9 checks; 4 fail on the previous code. All 48 frontend CI checks pass locally (including both 5,000-report stress runs and the accessibility scan). Cache version 249.
+- **Evidence:** `docs/evidence/2026-12-25-range-first-beside-before.png` ("within the lab's ranges", potassium missing) and `-after.png`.
+- **Mobile app:** has no unread-line notice at all (`src/` has no equivalent), so a line it cannot read is dropped silently there. The app is not released.
+
+**Next task:** owner decisions (Render plan, AI key, reminder scheduling; merges: backend #65, frontend #181, mobile #57). Engineering: bring the website's unread-line notice to the mobile app's report screen (patient safety before any app release), with report cases and before/after screenshots.
