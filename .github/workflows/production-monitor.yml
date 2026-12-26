@@ -66,7 +66,13 @@ jobs:
           note() { echo "$1"; echo "- $1" >> report.md; }
           # The free API plan sleeps; allow time to wake.
           h=$(curl -s -o /dev/null -w '%{http_code}' --max-time 90 --retry 2 --retry-delay 10 "$API/health"); note "$API/health -> $h"; [ "$h" = 200 ] || fail=1
-          ready=$(curl -s --max-time 60 "$API/ready"); note "$API/ready -> $(echo "$ready" | head -c 300)"
+          ready=$(curl -s --max-time 60 -w '\n%{http_code}' "$API/ready"); rcode=$(echo "$ready" | tail -n 1); ready=$(echo "$ready" | sed '$d')
+          # Only the API's own JSON is quoted. A page from in front of the API (Render's "Just a moment..."
+          # check, an error page) is reported by its status, so the alert issue stays readable (19 Dec 2026).
+          if echo "$ready" | head -c 1 | grep -q '{'; then note "$API/ready -> $rcode $(echo "$ready" | head -c 300)"
+          elif [ -z "$(echo "$ready" | tr -d '[:space:]')" ]; then note "$API/ready -> $rcode (no reply)"
+          else note "$API/ready -> $rcode (not the API's reply: a web page from in front of it$(echo "$ready" | grep -qi 'just a moment' && echo ', a browser check'))"; fi
+          case "$h" in 429|502|503|504) note "The API answered $h before reaching the app: on the free plan this usually means the server was asleep, restarting or held back by Render, not a code fault.";; esac
           echo "$ready" | grep -q '"database"[^,}]*true' || fail=1
           echo "$ready" | grep -q 'CAREWISE_JWT_SECRET' && echo "::warning::API readiness advisory: the token signing secret is shorter than 32 characters"
           api_headers=$(curl -sI --max-time 60 "$API/health" | tr -d '\r')
