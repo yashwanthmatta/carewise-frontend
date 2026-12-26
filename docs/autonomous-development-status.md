@@ -1,6 +1,6 @@
 # Development status (read this first on every run)
 
-Last verified run: 2026-12-25, daily run at 04:23 UTC.
+Last verified run: 2026-12-26, daily run at 04:23 UTC.
 
 ## Repository state
 
@@ -806,3 +806,19 @@ Six of these were added to `report-edge-formats.mjs` (now 11 cases, already in C
 - **Mobile app:** has no unread-line notice at all (`src/` has no equivalent), so a line it cannot read is dropped silently there. The app is not released.
 
 **Next task:** owner decisions (Render plan, AI key, reminder scheduling; merges: backend #65, frontend #181, mobile #57). Engineering: bring the website's unread-line notice to the mobile app's report screen (patient safety before any app release), with report cases and before/after screenshots.
+
+## Run on 26 Dec (daily, 04:23 UTC)
+
+**Open PRs:** backend #65, frontend #181 and mobile #57 were clean and green, with no comments or reviews, before this run. Mains are unchanged. On 25 Dec Render answered 429 to the reminder job at 14:51 and 15:56 UTC (successes at 01:52, 08:29 and 21:11); at 23:55 UTC the production monitor got a Render 429 and a "Just a moment..." page from the API and opened alert frontend #188 (site fine, no Render failure or restart). The live smoke (14:20 UTC) still fails on the help assistant key.
+
+**Fix (mobile app): lines the app could not read are listed above the summary.** Pushed to [mobile #57](https://github.com/yashwanthmatta/carewise-mobile-app/pull/57) (title and description updated).
+- **Before:** the app had no unread-line notice. "Potassium 3.5-5.1 6.9    Sodium 140 136-145" dropped potassium 6.9 and the screen said "Your lab results are within the lab's ranges … Nothing urgent stands out".
+- **Now:** new `src/unreadLines.ts` ports the website's three checks (known tests it could not read, results on tests it does not explain, tests with no result) with the website's English and Spanish wording unchanged. `App.tsx` shows them above the summary, as the website does. Lines are quoted as printed; nothing is read, scored or counted.
+- **Also ported:** three photo-misread guards from the website (13-15 Dec) that the app's reader lacked. "Glucose 45O" was read as 45, "Potassium 6. 4" as 6, and "Hemoglobin 9.1 g/dL l2.0-15.5" as within a range of 2.0-15.5. These are now not read, and listed.
+- No rule, threshold, urgency or medical wording changed.
+- **Parity:** the app's and the website's unread-line results match on all 158 synthetic report texts in the website's evals (one differed, "Glucose 45O", until the misread guards were ported).
+- **Tests:** `report_cases_check.js` +12 cases (55 total); 11 fail on the old code. `ci_check` passes; `tsc --noEmit` clean. `guide_check.js` and `speech_cases_check.js` now load the new module.
+- **Evidence:** mobile `docs/evidence/2026-12-26-unread-notice-{before,after,before-misread,after-misread}.png`, from a web build of the app (`expo export --platform web`) at phone width with the backend's `/features` answer stubbed. Not checked on a phone.
+- **Found, not fixed:** comparing the two readers over the same 158 texts, the app still differs from the website on 3 layouts: "TSH, 3rd gen 0.03" is read as 3; "Glucose 1 hour post 210 mg/dL <140" as 1, within range (and "Sodium 2 hr 128" as 2); and a name, an indented "Fasting" label line, then "245 mg/dL 70-99 H" drops glucose. The app is not released.
+
+**Next task:** owner decisions (Render plan, AI key, reminder scheduling; merges: backend #65, frontend #181, mobile #57). Engineering: port the website's reader fixes for those 3 layouts to the app's `src/labPanel.ts`, then rerun the reader comparison until all 158 texts match.
